@@ -23,15 +23,18 @@ jobs:
         run: python3 -m unittest discover -s tools/geodata/tests -v
 
   custom-engine:
+    # Push payloads expose the changed-path list on `commits`; include the workflow itself
+    # so changes to this filter trigger and verify the custom build.
     if: >-
       github.event_name != 'push' ||
-      contains(toJSON(github.event.head_commit), 'project.godot') ||
-      contains(toJSON(github.event.head_commit), 'scenes/') ||
-      contains(toJSON(github.event.head_commit), 'src/') ||
-      contains(toJSON(github.event.head_commit), 'tests/') ||
-      contains(toJSON(github.event.head_commit), 'scripts/build_godot_voxel.sh') ||
-      contains(toJSON(github.event.head_commit), 'scripts/verify_voxel_module.gd') ||
-      contains(toJSON(github.event.head_commit), 'scripts/summarize_build_failure.py')
+      contains(toJSON(github.event.commits), 'project.godot') ||
+      contains(toJSON(github.event.commits), 'scenes/') ||
+      contains(toJSON(github.event.commits), 'src/') ||
+      contains(toJSON(github.event.commits), 'tests/') ||
+      contains(toJSON(github.event.commits), 'scripts/build_godot_voxel.sh') ||
+      contains(toJSON(github.event.commits), 'scripts/verify_voxel_module.gd') ||
+      contains(toJSON(github.event.commits), '.github/workflows/godot-ci.yml') ||
+      contains(toJSON(github.event.commits), 'scripts/summarize_build_failure.py')
     name: Compile Godot + Voxel Tools · headless
     runs-on: ubuntu-latest
     timeout-minutes: 120
