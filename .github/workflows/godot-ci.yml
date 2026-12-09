@@ -22,19 +22,63 @@ jobs:
       - name: Test CLI with standard-library fixtures
         run: python3 -m unittest discover -s tools/geodata/tests -v
 
+  path_filter:
+    name: Detect custom-engine changes
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.filter.outputs.should_run }}
+    steps:
+      - name: Check out the pushed commit
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Compare pushed paths with the previous commit
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "${EVENT_NAME}" != "push" ]]; then
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+            echo "Non-push event; custom-engine build is required."
+            exit 0
+          fi
+
+          if [[ -z "${BEFORE}" || "${BEFORE}" =~ ^0+$ ]]; then
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+            echo "No previous commit is available; running the custom-engine build."
+            exit 0
+          fi
+
+          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            if ! git fetch --no-tags --depth=1 origin "${BEFORE}"; then
+              echo "should_run=true" >> "${GITHUB_OUTPUT}"
+              echo "Could not fetch the previous commit; running the custom-engine build."
+              exit 0
+            fi
+          fi
+
+          changed_paths="${RUNNER_TEMP}/custom-engine-changed-paths.txt"
+          if ! git diff --name-only "${BEFORE}" "${GITHUB_SHA}" > "${changed_paths}"; then
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+            echo "Could not compare commits; running the custom-engine build."
+            exit 0
+          fi
+
+          echo "Changed paths in this push:"
+          cat "${changed_paths}"
+          if grep -Eq '^(project\.godot|scenes/.*|src/.*|tests/.*|scripts/(build_godot_voxel\.sh|verify_voxel_module\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+            echo "Custom-engine paths changed; enabling the build."
+          else
+            echo "should_run=false" >> "${GITHUB_OUTPUT}"
+            echo "No custom-engine paths changed; skipping the build."
+          fi
+
   custom-engine:
-    # Push payloads expose the changed-path list on `commits`; include the workflow itself
-    # so changes to this filter trigger and verify the custom build.
-    if: >-
-      github.event_name != 'push' ||
-      contains(toJSON(github.event.commits), 'project.godot') ||
-      contains(toJSON(github.event.commits), 'scenes/') ||
-      contains(toJSON(github.event.commits), 'src/') ||
-      contains(toJSON(github.event.commits), 'tests/') ||
-      contains(toJSON(github.event.commits), 'scripts/build_godot_voxel.sh') ||
-      contains(toJSON(github.event.commits), 'scripts/verify_voxel_module.gd') ||
-      contains(toJSON(github.event.commits), '.github/workflows/godot-ci.yml') ||
-      contains(toJSON(github.event.commits), 'scripts/summarize_build_failure.py')
+    needs: path_filter
+    if: needs.path_filter.outputs.should_run == 'true'
     name: Compile Godot + Voxel Tools · headless
     runs-on: ubuntu-latest
     timeout-minutes: 120
