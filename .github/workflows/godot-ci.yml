@@ -52,7 +52,12 @@ jobs:
             libudev-dev libasound2-dev libpulse-dev libfontconfig1-dev \
             libgl1-mesa-dev libglu1-mesa-dev libvulkan-dev
       - name: Build custom Godot editor and release template
-        run: ./scripts/build_godot_voxel.sh
+        run: |
+          set -o pipefail
+          ./scripts/build_godot_voxel.sh 2>&1 | tee "$RUNNER_TEMP/godot-voxel-build.log"
+      - name: Publish custom-engine build failure details
+        if: failure()
+        run: python3 scripts/summarize_build_failure.py "$RUNNER_TEMP/godot-voxel-build.log"
       - name: Install pinned GdUnit4 plugin
         run: |
           git clone --depth 1 --branch v6.2.3 \

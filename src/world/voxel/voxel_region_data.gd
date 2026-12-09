@@ -97,7 +97,7 @@ static func crc32(bytes: PackedByteArray) -> int:
 				checksum = (checksum >> 1) ^ 0xEDB88320
 			else:
 				checksum = checksum >> 1
-	return checksum & 0xFFFFFFFF
+	return (checksum ^ 0xFFFFFFFF) & 0xFFFFFFFF
 
 
 static func _failure(message: String) -> Dictionary:
