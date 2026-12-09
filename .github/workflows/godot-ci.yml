@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      GODOT_BUILD_DIR: ${{ runner.temp }}/godot-custom-build
+      GODOT_BUILD_DIR: .godot-custom-build
       GODOT_SILENCE_ROOT_WARNING: "1"
       LIBGL_ALWAYS_SOFTWARE: "1"
       JOBS: "2"
