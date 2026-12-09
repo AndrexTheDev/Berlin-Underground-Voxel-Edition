@@ -11,6 +11,9 @@ JOBS="${JOBS:-2}"
 ENGINE_DIR="${BUILD_ROOT}/godot"
 VOXEL_DIR="${ENGINE_DIR}/modules/voxel"
 SCONS_BIN="${SCONS_BIN:-scons}"
+# Godot's built-in Embree compiles the SSE2 target. Keep the compiler from
+# enabling AVX namespaces whose implementation sources are not included there.
+EMBREE_ISA_GUARD="-mno-avx -mno-avx2 -mno-avx512f"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
 	echo "This script currently builds the Linux/X11 target only." >&2
@@ -58,11 +61,12 @@ git -C "${VOXEL_DIR}" checkout --detach FETCH_HEAD
 
 printf 'Building Godot %s + godot_voxel %s with %s job(s).\n' "${ENGINE_REF}" "${VOXEL_REF}" "${JOBS}"
 printf 'Build directory: %s\n' "${BUILD_ROOT}"
+printf 'Embree ISA guard: %s\n' "${EMBREE_ISA_GUARD}"
 
 (
 	cd "${ENGINE_DIR}"
-	"${SCONS_BIN}" platform=linuxbsd target=editor precision=single dev_build=no production=no voxel_gpu=no -j"${JOBS}"
-	"${SCONS_BIN}" platform=linuxbsd target=template_release precision=single dev_build=no production=yes voxel_gpu=no -j"${JOBS}"
+	"${SCONS_BIN}" platform=linuxbsd target=editor precision=single dev_build=no production=no voxel_gpu=no "ccflags=${EMBREE_ISA_GUARD}" -j"${JOBS}"
+	"${SCONS_BIN}" platform=linuxbsd target=template_release precision=single dev_build=no production=yes voxel_gpu=no "ccflags=${EMBREE_ISA_GUARD}" -j"${JOBS}"
 )
 
 EDITOR_BIN="${ENGINE_DIR}/bin/godot.linuxbsd.editor.x86_64"
