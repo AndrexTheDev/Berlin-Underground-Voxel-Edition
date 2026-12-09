@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: godot-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   python-geodata:
@@ -23,6 +23,14 @@ jobs:
         run: python3 -m unittest discover -s tools/geodata/tests -v
 
   custom-engine:
+    if: >-
+      github.event_name != 'push' ||
+      contains(toJSON(github.event.commits), 'project.godot') ||
+      contains(toJSON(github.event.commits), 'scenes/') ||
+      contains(toJSON(github.event.commits), 'src/') ||
+      contains(toJSON(github.event.commits), 'tests/') ||
+      contains(toJSON(github.event.commits), 'scripts/build_godot_voxel.sh') ||
+      contains(toJSON(github.event.commits), 'scripts/verify_voxel_module.gd')
     name: Compile Godot + Voxel Tools · headless
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -63,6 +71,9 @@ jobs:
             --remote-debug tcp://127.0.0.1:0 \
             res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
             --ignoreHeadlessMode -a res://tests
+      - name: Publish custom-engine GdUnit failure details
+        if: always()
+        run: python3 scripts/summarize_gdunit_failures.py reports
 
   gdunit:
     name: GdUnit4 · Godot ${{ matrix.godot-version }} · headless
@@ -93,3 +104,6 @@ jobs:
           timeout: 10
           publish-report: false
           upload-report: false
+      - name: Publish GdUnit failure details
+        if: always()
+        run: python3 scripts/summarize_gdunit_failures.py reports
