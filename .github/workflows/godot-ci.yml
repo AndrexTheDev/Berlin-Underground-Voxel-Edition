@@ -1,0 +1,95 @@
+name: Godot headless CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-geodata:
+    name: Offline geodata importer tests · headless
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Test CLI with standard-library fixtures
+        run: python3 -m unittest discover -s tools/geodata/tests -v
+
+  custom-engine:
+    name: Compile Godot + Voxel Tools · headless
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GODOT_BUILD_DIR: ${{ runner.temp }}/godot-custom-build
+      GODOT_SILENCE_ROOT_WARNING: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      JOBS: "2"
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential pkg-config scons python3-jinja2 \
+            libx11-dev libxcursor-dev libxinerama-dev libxi-dev libxrandr-dev \
+            libxrender-dev libxext-dev libxfixes-dev libxkbcommon-dev libwayland-dev \
+            libudev-dev libasound2-dev libpulse-dev libfontconfig1-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libvulkan-dev
+      - name: Build custom Godot editor and release template
+        run: ./scripts/build_godot_voxel.sh
+      - name: Install pinned GdUnit4 plugin
+        run: |
+          git clone --depth 1 --branch v6.2.3 \
+            https://github.com/godot-gdunit-labs/gdUnit4.git "$RUNNER_TEMP/gdUnit4"
+          mkdir -p addons
+          cp -R "$RUNNER_TEMP/gdUnit4/addons/gdUnit4" addons/
+      - name: Clean headless project import
+        run: |
+          rm -rf .godot
+          "$GODOT_BUILD_DIR/godot/bin/godot.linuxbsd.editor.x86_64" \
+            --headless --editor --path "$GITHUB_WORKSPACE" --import
+      - name: Run GdUnit4 with the custom module build
+        run: |
+          "$GODOT_BUILD_DIR/godot/bin/godot.linuxbsd.editor.x86_64" \
+            --headless --path "$GITHUB_WORKSPACE" -s -d \
+            --remote-debug tcp://127.0.0.1:0 \
+            res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
+            --ignoreHeadlessMode -a res://tests
+
+  gdunit:
+    name: GdUnit4 · Godot ${{ matrix.godot-version }} · headless
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        godot-version: ["4.6.3", "4.7.2"]
+    env:
+      GODOT_SILENCE_ROOT_WARNING: "1"
+      # Tests and import are headless. This also makes any accidental GL import path use software rendering.
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      # v1.4.3 is pinned by commit. The action imports the project with its selected Godot binary
+      # before it starts GdUnit4; no display server or GPU is used in this job.
+      - name: Run GdUnit4 tests
+        uses: godot-gdunit-labs/gdUnit4-action@379a0b1e41f07246c3d58b7e253bc4f1b90094c9 # v1.4.3
+        with:
+          godot-version: ${{ matrix.godot-version }}
+          godot-status: stable
+          version: v6.2.3
+          paths: res://tests
+          headless: true
+          arguments: --ignoreHeadlessMode
+          timeout: 10
+          publish-report: false
+          upload-report: false

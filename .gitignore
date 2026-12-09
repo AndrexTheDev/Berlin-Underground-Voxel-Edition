@@ -1,0 +1,26 @@
+# Godot editor/import caches and generated exports
+.godot/
+.export/
+export.cfg
+export_presets.cfg
+
+# Custom Godot + Voxel Tools source/build tree (can exceed repository size limits)
+.godot-custom-build/
+
+# Python test/import caches
+__pycache__/
+*.py[cod]
+
+# CI-only test runner and generated reports
+addons/gdUnit4/
+.gdunit4_action/
+.gdunit4-version-*/
+.install-gdunit4/
+reports/
+test-results/
+
+# Large, reproducible data products: keep only documented placeholders in Git
+/data/raw/*
+!/data/raw/README.md
+/data/generated/*
+!/data/generated/README.md

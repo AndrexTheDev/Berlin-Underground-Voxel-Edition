@@ -1,0 +1,40 @@
+; Phase 1 project bootstrap for Godot 4.6+.
+; Renderer, physics backend and CPU-only texture-import settings are kept explicit.
+config_version=5
+
+[application]
+config/name="Voxel Open World Sandbox (Berlin/Brandenburg)"
+config/description="Modular voxel sandbox bootstrap. Phase 1: engine, renderer and CI foundation."
+config/features=PackedStringArray("4.6", "GL Compatibility")
+run/main_scene="res://scenes/main.tscn"
+run/max_fps=60
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/size/mode=0
+window/vsync/vsync_mode=1
+
+[physics]
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method.web="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.055, 0.075, 0.095, 1)
+
+; Import compressed textures for low-memory targets; keep import independent of GPU APIs.
+textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/import_s3tc_bptc=true
+textures/vram_compression/compress_with_gpu=false
+textures/vram_compression/cache_gpu_compressor=false
+
+; Conservative baseline for the shared-memory iGPU target.
+anti_aliasing/quality/msaa_3d=0
+lights_and_shadows/directional_shadow/size=512
+lights_and_shadows/positional_shadow/atlas_size=512
+occlusion_culling/use_occlusion_culling=true
