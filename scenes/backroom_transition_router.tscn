@@ -1,0 +1,20 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/entities/interior_transition_router.gd" id="1_router"]
+
+[node name="BackroomTransition" type="Node3D"]
+script = ExtResource("1_router")
+first_space_id = "interior:demo:courtyard"
+second_space_id = "interior:demo:backroom"
+
+[node name="FirstInteraction" type="Marker3D" parent="."]
+position = Vector3(6.5, 3.0, 6.5)
+
+[node name="SecondInteraction" type="Marker3D" parent="."]
+position = Vector3(6.5, 3.0, 8.5)
+
+[node name="FirstArrival" type="Marker3D" parent="."]
+position = Vector3(8.5, 3.0, 6.5)
+
+[node name="SecondArrival" type="Marker3D" parent="."]
+position = Vector3(6.5, 3.0, 8.5)

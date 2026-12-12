@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import re
@@ -373,6 +374,7 @@ class WorldBuilder:
                     "depth_voxels": size,
                     "height_voxels": height,
                     "stored_voxels": sum(value != MATERIAL_IDS["air"] for value in voxels),
+                    "payload_crc32": zlib.crc32(voxels) & 0xFFFFFFFF,
                 }
             )
         return region_records
@@ -1432,6 +1434,28 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
         transit_records = _read_gtfs(args.gtfs, builder, staging_dir)
         region_records = builder.write_regions(staging_dir / "regions")
         attribution_records = _attributions(args)
+        for transit_record in transit_records:
+            transit_path = staging_dir / str(transit_record["file"])
+            transit_record["sha256"] = hashlib.sha256(transit_path.read_bytes()).hexdigest()
+        world_identity = {
+            "crs": EPSG,
+            "bounds": args.bounds.as_dict(),
+            "voxel_size_m": builder.voxel_size_m,
+            "region_size_voxels": builder.region_size,
+            "regions": [
+                {
+                    "region_x": record["region_x"],
+                    "region_z": record["region_z"],
+                    "height_voxels": record["height_voxels"],
+                    "payload_crc32": record["payload_crc32"],
+                }
+                for record in region_records
+            ],
+            "transit_files": transit_records,
+        }
+        world_id = "buvx-" + hashlib.sha256(
+            json.dumps(world_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()[:24]
         _write_json(
             staging_dir / "attribution.json",
             {
@@ -1454,6 +1478,7 @@ def run_import(args: argparse.Namespace) -> dict[str, Any]:
             "region_files": region_records,
             "transit_files": transit_records,
             "attribution_file": "attribution.json",
+            "world_id": world_id,
             "source_file_names": [path.name for path in input_paths],
             "feature_counts": builder.features_used,
             "dem_samples_in_bounds": builder.dem_samples,

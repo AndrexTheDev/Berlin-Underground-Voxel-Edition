@@ -1,0 +1,37 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/entities/vehicle_controller.gd" id="1_vehicle"]
+
+[sub_resource type="BoxShape3D" id="VehicleBodyShape"]
+size = Vector3(1.8, 0.7, 3.0)
+
+[sub_resource type="BoxMesh" id="VehicleBodyMesh"]
+size = Vector3(1.8, 0.7, 3.0)
+
+[sub_resource type="StandardMaterial3D" id="VehicleBodyMaterial"]
+albedo_color = Color(0.19, 0.39, 0.47, 1)
+metallic = 0.12
+roughness = 0.52
+
+[node name="DemoVehicle" type="CharacterBody3D"]
+script = ExtResource("1_vehicle")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.35, 0)
+shape = SubResource("VehicleBodyShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.35, 0)
+mesh = SubResource("VehicleBodyMesh")
+material_override = SubResource("VehicleBodyMaterial")
+
+[node name="DriverSeat" type="Marker3D" parent="."]
+position = Vector3(0, 0.45, 0)
+
+[node name="ExitMarker" type="Marker3D" parent="."]
+position = Vector3(1.7, 0, 0)
+
+[node name="VehicleCamera" type="Camera3D" parent="."]
+position = Vector3(0, 2.0, -4.5)
+rotation_degrees = Vector3(-10, 0, 0)
+current = false

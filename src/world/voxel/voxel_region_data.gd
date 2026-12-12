@@ -7,7 +7,9 @@ const HEADER_BYTES := 36
 const FORMAT_VERSION := 1
 const FLAG_ZLIB := 1
 const MAX_UNCOMPRESSED_BYTES := 64 * 1024 * 1024
-const MAX_MATERIAL_ID := 7
+# Material 8 is reserved for player-placed workbenches; imported BUVX palettes use 0–7.
+const MAX_IMPORTED_MATERIAL_ID := 7
+const MAX_MATERIAL_ID := 8
 
 
 static func load_file(path: String) -> Dictionary:
@@ -59,7 +61,7 @@ static func decode_bytes(data: PackedByteArray) -> Dictionary:
 	if crc32(voxels) != expected_crc:
 		return _failure("BUVX payload checksum mismatch")
 	for material_id in voxels:
-		if int(material_id) > MAX_MATERIAL_ID:
+		if int(material_id) > MAX_IMPORTED_MATERIAL_ID:
 			return _failure("BUVX payload contains an unknown material id")
 
 	return {
@@ -71,6 +73,7 @@ static func decode_bytes(data: PackedByteArray) -> Dictionary:
 		"width": width,
 		"depth": depth,
 		"height": height,
+		"crc32": expected_crc,
 		"voxels": voxels,
 	}
 

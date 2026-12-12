@@ -38,13 +38,13 @@ All integer fields are little-endian. The fixed 36-byte header is followed by a 
 | 28 | u32 | uncompressed payload length |
 | 32 | u32 | CRC-32 of the uncompressed payload |
 
-Payload order is Y-major, then Z, then X (X varies fastest). A voxel's byte is its material ID: `0 air`, `1 concrete`, `2 asphalt`, `3 brick`, `4 wood`, `5 glass`, `6 earth`, `7 water`. Chunk world origins are `region_x/z × region_size_voxels × voxel_size_m`; `base_y` is an absolute vertical voxel index. The Python writer validates dimensions, material IDs, and CRC. `VoxelRegionData` in GDScript verifies the same header, decompression, CRC, and voxel addressing, providing a small streaming contract for Phase 3.
+Payload order is Y-major, then Z, then X (X varies fastest). A voxel's byte is its material ID: `0 air`, `1 concrete`, `2 asphalt`, `3 brick`, `4 wood`, `5 glass`, `6 earth`, `7 water`. Chunk world origins are `region_x/z × region_size_voxels × voxel_size_m`; `base_y` is an absolute vertical voxel index. The Python writer validates dimensions, material IDs, and CRC. `VoxelRegionData` in GDScript verifies the same header, decompression, CRC, and voxel addressing. `VoxelWorldData` validates the regional index, constrains paths to `regions/*.buvx`, checks metadata against each loaded header, and lets `VoxelWorld` stream regions around the player. Each importer index includes per-region payload CRCs and a content-derived `world_id` so local edit saves are not accidentally reused for a different imported world.
 
 Outputs:
 
 - `regions/rX_Z.buvx` — compressed chunk data.
 - `transit/rX_Z.json` — offline static schedule, stops/access links, service calendar, route metadata, and relevant shape points for stops in that chunk.
-- `region_index.json` — projection, bounds, material palette, chunk list, and transit-sidecar list.
+- `region_index.json` — projection, bounds, material palette, chunk list, per-region payload CRCs, content-derived world identity, and transit-sidecar list.
 - `attribution.json` — dataset file names, license identifiers, and required credits for redistribution.
 
 ## Attribution and data handling

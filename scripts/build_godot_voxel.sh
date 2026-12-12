@@ -8,6 +8,9 @@ BUILD_ROOT="${GODOT_BUILD_DIR:-${REPO_ROOT}/.godot-custom-build}"
 ENGINE_REF="${GODOT_ENGINE_REF:-4.7.2-stable}"
 VOXEL_REF="${GODOT_VOXEL_REF:-44ef4bf1e9914fed7c02b5577c494ff11342d2d2}"
 JOBS="${JOBS:-2}"
+# GCC full LTO exceeds the memory budget of small headless runners; keep the
+# release template optimized but disable LTO unless a larger machine opts in.
+TEMPLATE_LTO="${GODOT_TEMPLATE_LTO:-none}"
 ENGINE_DIR="${BUILD_ROOT}/godot"
 VOXEL_DIR="${ENGINE_DIR}/modules/voxel"
 SCONS_BIN="${SCONS_BIN:-scons}"
@@ -62,11 +65,12 @@ git -C "${VOXEL_DIR}" checkout --detach FETCH_HEAD
 printf 'Building Godot %s + godot_voxel %s with %s job(s).\n' "${ENGINE_REF}" "${VOXEL_REF}" "${JOBS}"
 printf 'Build directory: %s\n' "${BUILD_ROOT}"
 printf 'Embree ISA guard: %s\n' "${EMBREE_ISA_GUARD}"
+printf 'Release-template LTO: %s\n' "${TEMPLATE_LTO}"
 
 (
 	cd "${ENGINE_DIR}"
 	"${SCONS_BIN}" platform=linuxbsd target=editor precision=single dev_build=no production=no voxel_gpu=no "ccflags=${EMBREE_ISA_GUARD}" -j"${JOBS}"
-	"${SCONS_BIN}" platform=linuxbsd target=template_release precision=single dev_build=no production=yes voxel_gpu=no "ccflags=${EMBREE_ISA_GUARD}" -j"${JOBS}"
+	"${SCONS_BIN}" platform=linuxbsd target=template_release precision=single dev_build=no production=yes voxel_gpu=no "lto=${TEMPLATE_LTO}" "ccflags=${EMBREE_ISA_GUARD}" -j"${JOBS}"
 )
 
 EDITOR_BIN="${ENGINE_DIR}/bin/godot.linuxbsd.editor.x86_64"
@@ -78,8 +82,10 @@ for binary in "${EDITOR_BIN}" "${TEMPLATE_BIN}"; do
 	fi
 done
 
-# The smoke test proves the editor contains the module; then import project assets without a display.
+# Verify the custom module, import assets without a display, then exercise the bundled world/save path.
 "${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/verify_voxel_module.gd
 "${EDITOR_BIN}" --headless --editor --path "${REPO_ROOT}" --import
+"${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/smoke_test_demo.gd
+"${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/smoke_test_imported_navigation.gd
 
 printf '\nCustom editor: %s\nRelease template: %s\n' "${EDITOR_BIN}" "${TEMPLATE_BIN}"

@@ -1,0 +1,28 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/entities/npc_agent.gd" id="1_npc"]
+
+[sub_resource type="CapsuleShape3D" id="NpcBodyShape"]
+radius = 0.35
+height = 1.7
+
+[sub_resource type="CapsuleMesh" id="NpcBodyMesh"]
+radius = 0.35
+height = 1.7
+
+[sub_resource type="StandardMaterial3D" id="NpcBodyMaterial"]
+albedo_color = Color(0.76, 0.49, 0.28, 1)
+
+[node name="Resident" type="CharacterBody3D"]
+script = ExtResource("1_npc")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("NpcBodyShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("NpcBodyMesh")
+material_override = SubResource("NpcBodyMaterial")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.4
+target_desired_distance = 0.8

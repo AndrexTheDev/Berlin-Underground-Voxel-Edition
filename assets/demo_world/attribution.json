@@ -1,0 +1,7 @@
+{
+  "crs": "EPSG:25833",
+  "notice": "This small procedural first-run demo contains no external map, art, or transit data.",
+  "project": "Berlin/Brandenburg Voxel Open World Sandbox",
+  "schema_version": 1,
+  "sources": []
+}

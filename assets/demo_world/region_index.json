@@ -1,0 +1,54 @@
+{
+  "attribution_file": "attribution.json",
+  "axis_mapping": {
+    "x": "easting",
+    "y": "height",
+    "z": "northing"
+  },
+  "bounds": {
+    "max_easting": 32,
+    "max_northing": 32,
+    "min_easting": 0,
+    "min_northing": 0
+  },
+  "crs": "EPSG:25833",
+  "dem_samples_in_bounds": 1024,
+  "feature_counts": {
+    "buildings": 2,
+    "parks": 0,
+    "roads": 1,
+    "water": 1
+  },
+  "format": "BUVX",
+  "format_version": 1,
+  "material_ids": {
+    "air": 0,
+    "asphalt": 2,
+    "brick": 3,
+    "concrete": 1,
+    "earth": 6,
+    "glass": 5,
+    "water": 7,
+    "wood": 4
+  },
+  "region_files": [
+    {
+      "base_elevation_m": 0,
+      "depth_voxels": 32,
+      "file": "regions/r0_0.buvx",
+      "height_voxels": 10,
+      "origin_easting_m": 0,
+      "origin_northing_m": 0,
+      "payload_crc32": 164601356,
+      "region_x": 0,
+      "region_z": 0,
+      "stored_voxels": 3377,
+      "width_voxels": 32
+    }
+  ],
+  "region_size_voxels": 32,
+  "source_file_names": [],
+  "transit_files": [],
+  "voxel_size_m": 1.0,
+  "world_id": "demo-city-square-v1"
+}

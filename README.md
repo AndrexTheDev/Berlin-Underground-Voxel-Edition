@@ -1,31 +1,39 @@
-# Voxel Open World Sandbox — Berlin/Brandenburg
+# Berlin Underground Voxel Edition
 
-Godot 4.6+ project scaffold for a modular voxel open-world sandbox. Work is being delivered phase by phase; this checkout contains **Phase 1** plus the first **Phase 2** geodata CLI: engine/project setup, a small built-in bootstrap scene, a custom Godot + Voxel Tools build script, offline OSM/DGM1/LoD2/GTFS processing, streamable BUVX regions, and headless CI. Voxel streaming and gameplay systems remain for later phases.
+Godot 4.6+ project for a Berlin/Brandenburg voxel sandbox, delivered in verifiable milestones. The current checkout contains the M1 world slice, M2 gameplay, and an initial M3 entity/vehicle vertical slice: a synthetic BUVX demo, local voxel and gameplay saves, inventory/crafting, mining/placement, a day/night clock, a scheduled resident NPC with a bounded street patrol, save-safe courtyard/backroom transitions plus a separately identified, physically walkable kiosk interior in the generated region, and a drivable demo vehicle with bounded per-world entity persistence. A generic imported-world resident navigation route now builds a bounded voxel-column patch around a dry, connected spawn surface, pins the home region while that route is active, and falls back to idle when the patch or spawn is unsafe. Headless project import, GdUnit4 (60/60), demo smoke and imported-navigation smoke pass with a locally compiled Godot 4.7.2 editor; that validation did not compile the Voxel Tools module or a release template. A one-off Linux/X11 release export with a separate PCK was verified, including a temporary exported-world smoke scene that loaded the BUVX world. Desktop interactive/keyboard testing and maintained export presets/cross-version validation remain pending; navigation beyond this local NPC patch, further interiors and scene streaming beyond this single generated region, destruction, multiplayer, licensed real-data validation, and target-device performance are not complete. Headless collision/physics checks do not demonstrate keyboard input. See [`docs/application-roadmap.md`](docs/application-roadmap.md) for status and gates.
 
-## Phase 1 at a glance
+## Run the playable demo
+
+Open this folder in Godot 4.6+ and run the project (`F6`/`F5` or the main scene). Choose **Start offline demo** for the bundled procedural city, or **Open imported world…** and select a `region_index.json` produced by the geodata CLI. The demo needs no network connection or external dataset. `assets/demo_world/` contains only generated geometry and is reproducible with `python3 tools/geodata/create_demo_world.py`.
+
+Controls: **WASD** move (and drive the nearby vehicle), **Space** jump, **Shift** sprint, **mouse** look, **F** enter/exit the demo vehicle, **G** use a nearby interior doorway/marker, **1–8** select a block, **left click** mine (tool hits accumulate), **right click** place (uses one inventory item), **Q** cycle tools, **I** show inventory, **E** open crafting beside a workbench, **−/=** slow/speed the world clock, **P** pause/resume the clock, and **Esc** release/capture the mouse. World edits, gameplay state, and per-world player/NPC/vehicle entity state are stored in separate files under Godot `user://saves/`; none modifies source BUVX files. Press Escape to release the pointer, then use **Main menu** to leave the world.
+
+## Engine and CI baseline
 
 - `project.godot` explicitly selects `gl_compatibility` for desktop/mobile/web and Jolt Physics.
-- FPS cap and physics tick rate are 60. The bootstrap scene has one orthogonal directional light and a simple dynamic test block.
+- FPS cap and physics tick rate are 60. The world scene uses one orthogonal directional light and procedural voxel meshes.
 - Texture compression import is configured for ETC2/ASTC and S3TC/BPTC, while GPU-assisted import is disabled.
 - 3D MSAA is disabled; both directional and positional shadow budgets are capped at 512.
-- `.github/workflows/godot-ci.yml` runs Python fixture tests, GdUnit4 v6.2.3 on Godot 4.6.3/4.7.2, and a pinned Godot + Voxel Tools compile/import/test job.
+- `.github/workflows/godot-ci.yml` runs GDScript formatting/lint, Python fixture tests, GdUnit4 v6.2.3 on Godot 4.6.3/4.7.2, and a pinned Godot + Voxel Tools compile/import/test job.
 - `scripts/build_godot_voxel.sh` builds the custom module editor and Linux release template outside Git in `.godot-custom-build/`.
 - `tools/geodata/import_regions.py` converts local source files into compressed, checksummed `.buvx` regions plus static GTFS sidecars and attribution manifests.
 
-These settings establish a conservative iGPU baseline; they are **not** a benchmark or a guarantee of 60 FPS. The 60 FPS target must be checked in Godot's Frame Profiler after world systems and representative content exist.
+These settings establish a conservative iGPU baseline; they are **not** a benchmark or a guarantee of 60 FPS. No target-device performance claim is made until representative populated worlds are measured with Godot's Frame Profiler.
 
 ## Repository map
 
-- `scenes/` — Godot scenes; currently only the Phase 1 bootstrap scene.
-- `src/` — modular runtime systems (reserved for core, world/voxel, gameplay, physics, entities, networking, and UI).
-- `scripts/` — custom engine build and module smoke check.
-- `tools/geodata/` — offline CLI importer and standard-library fixture tests.
-- `src/world/voxel/` — BUVX binary reader used by Godot and tested with GdUnit4.
-- `tests/unit/` — headless GdUnit4 project-configuration and region-format tests.
-- `assets/procedural/` — future generated assets; no licensed third-party content is bundled.
-- `data/raw/` and `data/generated/` — ignored locations for future source datasets and processed regions. Large geodata is not committed.
-- `docs/phase-1-setup.md` — build and CI details.
-- `THIRD_PARTY_NOTICES.md` — component and tool sources, licenses, and pins for Phases 1–2.
+- `scenes/` — first-run menu, world session, first-person player, resident NPC, demo vehicle, and courtyard/backroom/kiosk transition markers.
+- `src/core/`, `src/entities/`, `src/gameplay/`, `src/ui/` — session startup, stable entity registry, NPC schedule, vehicle controller, persistence, input, and HUD.
+- `src/world/voxel/` — BUVX decoder, index validation, streamed region meshes/collision, and versioned local edit saves.
+- `scripts/` — custom engine build/module verification and playable-world smoke tests for the demo and imported-world resident navigation.
+- `tools/geodata/` — offline CLI importer, reproducible procedural demo-world generator, and standard-library fixtures.
+- `tests/unit/` — GdUnit4 project/world/runtime tests plus M2 gameplay and M3 registry, NPC schedule/patrol, imported voxel navigation, courtyard/backroom/kiosk marker transitions, vehicle, and entity-save coverage.
+- `assets/demo_world/` — tiny generated BUVX world used for the no-download first run; contains no real Berlin geodata.
+- `assets/procedural/` — placeholder for future generated art; no licensed third-party art is bundled.
+- `data/raw/` and `data/generated/` — ignored locations for user-supplied source datasets and processed imports. Large geodata is not committed.
+- `docs/application-roadmap.md` — full application scope, milestones, and acceptance gates.
+- `docs/phase-1-setup.md` — engine build and CI details; `docs/phase-2-geodata.md` — importer contract.
+- `THIRD_PARTY_NOTICES.md` — component and tool sources, licenses, and pins.
 
 ## Build the custom Godot + Voxel Tools editor
 
@@ -36,11 +44,25 @@ python3 -m pip install --user scons
 JOBS=2 ./scripts/build_godot_voxel.sh
 ```
 
-The script fetches Godot `4.7.2-stable` and a pinned MIT-licensed `Zylann/godot_voxel` commit, builds the editor plus `template_release` with optional Voxel Tools GPU compute disabled, verifies `VoxelTerrain`, and imports this project headlessly. To try another compatible revision, set `GODOT_ENGINE_REF` and/or `GODOT_VOXEL_REF`. All fetched source/build output remains in the ignored `.godot-custom-build/` folder.
+The script fetches Godot `4.7.2-stable` and a pinned MIT-licensed `Zylann/godot_voxel` commit, builds the editor plus `template_release` with optional Voxel Tools GPU compute disabled, verifies `VoxelTerrain`, imports this project headlessly, and runs the BUVX demo/save plus imported-world navigation smoke tests. To try another compatible revision, set `GODOT_ENGINE_REF` and/or `GODOT_VOXEL_REF`. All fetched source/build output remains in the ignored `.godot-custom-build/` folder.
 
 ## Tests
 
-CI runs the Python geodata fixture tests, the GdUnit4 matrix on Godot 4.6.3 and 4.7.2, and a job that compiles the pinned custom Godot + Voxel Tools editor/release template, performs a clean headless import, then runs GdUnit4 against that custom editor. GdUnit4 v6.2.3 receives `--ignoreHeadlessMode` in headless mode. Locally, run `python3 -m unittest discover -s tools/geodata/tests -v`; to use GdUnit4 directly, install its MIT plugin under `addons/gdUnit4/` and run its `runtest.sh` with `GODOT_BIN` set to the custom editor binary.
+CI runs `gdformat`/`gdlint`, the Python geodata/demo fixture suite, GdUnit4 on Godot 4.6.3 and 4.7.2, and a job that compiles the pinned custom Godot + Voxel Tools editor/release template, performs a clean headless import, then runs GdUnit4 against that custom editor. GdUnit4 v6.2.3 receives `--ignoreHeadlessMode` in headless mode. Locally, run `python3 -m unittest discover -s tools/geodata/tests -v`; GDScript checks use `python3 -m pip install gdtoolkit==4.5.0` followed by `gdformat --check src tests scripts/*.gd && gdlint src tests scripts/*.gd`. To use GdUnit4 directly, install its MIT plugin under `addons/gdUnit4/` and run its `runtest.sh` with `GODOT_BIN` set to the custom editor binary. The built-in headless physics/collision cases are not a keyboard/input test.
+
+## M1 playable world slice
+
+The runtime reads `region_index.json`, validates relative `regions/*.buvx` paths and header metadata, recenters UTM region coordinates around the selected area, and loads only regions in the player streaming radius. Each loaded region generates exposed-face material surfaces and static collision. The first-person controller can break/place voxels; edits are written to a bounded, versioned JSON save under `user://saves/`, never into the source region. A malformed or mismatched save is preserved and disables editing for that session instead of being silently replaced. Missing map edges have collision boundaries, and falling below the world recovers to a safe spawn.
+
+The checked-in world is a single synthetic region, not a Berlin reconstruction. With a locally compiled Godot 4.7.2 editor (without the Voxel Tools module in this validation), the headless project import and playable-world smoke test pass, and the current GdUnit suite passes 60/60 cases across 18 suites. A one-off Linux/X11 release export with an external PCK also passed: the packaged demo index, attribution, and `.buvx` region matched the source bytes, and a temporary exported-world smoke scene loaded the demo world. This does not replace desktop input/UX testing or establish maintained export presets and cross-version clean-install validation.
+
+## M2 core gameplay implementation
+
+The gameplay layer defines a 24-slot/100 kg inventory, stackable items and tools, five workbench recipes, material health and tool affinities, mining drops, and inventory-costed placement. Place the starter workbench and stand within range to open crafting. A separately versioned gameplay save stores inventory and logical time, with a v0 item-map migration path. The in-world clock drives day/night lighting and five time scales without changing Godot's physics rate. M2 unit/smoke coverage passes in the current headless suite; desktop input/UI playtesting is still required.
+
+## M3 entity and vehicle vertical slice
+
+The world has a stable entity registry and a bounded daily schedule for the demo resident. In the procedural world it follows a small, hand-authored street route; imported worlds generate a separate voxel-column navigation patch of at most 13 by 13 cells around the resident's dry spawn surface. The patch accepts connected, unobstructed surfaces only, rejects water and unsafe heights/ceilings, stays bound to the resident's home region while the route is active, and preserves a safe idle fallback when navigation cannot be built. The courtyard/backroom transitions remain in the original building; a separate synthetic kiosk building elsewhere in the demo region has its own stable space ID and proximity-limited G-key route. Exterior, courtyard, backroom, and kiosk geometry all share the same generated BUVX region rather than separate streamed scenes/maps. Player space identity and transform round-trip through the per-world entity save. A nearby demo vehicle supports F-key enter/exit and WASD driving, with player control, collision, visibility, and camera handed off on boarding. Player, NPC, and vehicle state is stored per world in a versioned, size-bounded save. Headless tests cover patch size, water/obstacle/height rejection, NPC path movement, safe spawn/idle fallback, region pin/unpin, demo patrol, transitions and save/restore, door collision rays, and the player capsule traversing backroom and kiosk doorways in both directions with `CharacterBody3D.move_and_collide`, as well as vehicle handoff and persistence. A separate headless imported-world smoke verifies a generated resident patch, pinned home region, and NPC patrol movement. These physics regressions do not exercise keyboard input; **M3 is not complete**: desktop interaction, broader navigation and AI, further spaces/streaming, and destruction/rope systems remain open.
 
 ## Phase 2 geodata CLI
 

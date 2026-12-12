@@ -1,56 +1,95 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=3 format=3]
 
-[sub_resource type="StandardMaterial3D" id="GroundMaterial"]
-albedo_color = Color(0.19, 0.23, 0.24, 1)
-roughness = 1.0
+[ext_resource type="Script" path="res://src/ui/main_menu.gd" id="1_main_menu"]
 
-[sub_resource type="BoxMesh" id="GroundMesh"]
-material = SubResource("GroundMaterial")
-size = Vector3(16, 1, 16)
+[sub_resource type="StyleBoxFlat" id="MenuPanel"]
+bg_color = Color(0.025, 0.045, 0.05, 0.94)
+border_color = Color(0.29, 0.43, 0.4, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
 
-[sub_resource type="BoxShape3D" id="GroundShape"]
-size = Vector3(16, 1, 16)
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main_menu")
 
-[sub_resource type="StandardMaterial3D" id="BlockMaterial"]
-albedo_color = Color(0.72, 0.34, 0.16, 1)
-roughness = 1.0
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.035, 0.065, 0.075, 1)
 
-[sub_resource type="BoxMesh" id="BlockMesh"]
-material = SubResource("BlockMaterial")
-size = Vector3(1, 1, 1)
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
-[sub_resource type="BoxShape3D" id="BlockShape"]
-size = Vector3(1, 1, 1)
+[node name="PanelContainer" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(570, 500)
+layout_mode = 2
+theme_override_styles/panel = SubResource("MenuPanel")
 
-[node name="Main" type="Node3D"]
+[node name="MarginContainer" type="MarginContainer" parent="CenterContainer/PanelContainer"]
+layout_mode = 2
+theme_override_constants/margin_left = 42
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 42
+theme_override_constants/margin_bottom = 34
 
-[node name="Camera3D" type="Camera3D" parent="."]
-position = Vector3(5, 4, 6)
-rotation_degrees = Vector3(-25, 40, 0)
-current = true
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/PanelContainer/MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 18
+alignment = 1
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-55, -35, 0)
-shadow_enabled = true
-directional_shadow_mode = 0
+[node name="Title" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.91, 0.85, 1)
+theme_override_font_sizes/font_size = 38
+text = "BERLIN\nVOXEL SANDBOX"
+horizontal_alignment = 1
 
-[node name="Ground" type="StaticBody3D" parent="."]
-position = Vector3(0, -0.5, 0)
+[node name="Subtitle" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.76, 0.72, 1)
+theme_override_font_sizes/font_size = 16
+text = "Build, reshape, and explore a small procedural city."
+horizontal_alignment = 1
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
-shape = SubResource("GroundShape")
+[node name="StartButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Start offline demo"
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
-mesh = SubResource("GroundMesh")
+[node name="OpenWorldButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+text = "Open imported world…"
 
-[node name="TestBlock" type="RigidBody3D" parent="."]
-position = Vector3(0, 2, 0)
-mass = 3.0
-linear_damp = 0.25
-angular_damp = 0.5
+[node name="QuitButton" type="Button" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Quit"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="TestBlock"]
-shape = SubResource("BlockShape")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="TestBlock"]
-mesh = SubResource("BlockMesh")
+[node name="StatusLabel" type="Label" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.81, 0.77, 1)
+text = "No download required · Changes save locally on this device."
+horizontal_alignment = 1

@@ -1,13 +1,16 @@
-; Phase 1 project bootstrap for Godot 4.6+.
+; Godot 4.6+ playable voxel-sandbox vertical slice.
 ; Renderer, physics backend and CPU-only texture-import settings are kept explicit.
 config_version=5
 
 [application]
-config/name="Voxel Open World Sandbox (Berlin/Brandenburg)"
-config/description="Modular voxel sandbox bootstrap. Phase 1: engine, renderer and CI foundation."
+config/name="Berlin Underground Voxel Edition"
+config/description="Offline-first voxel sandbox with a BUVX demo world and procedural geodata pipeline."
 config/features=PackedStringArray("4.6", "GL Compatibility")
 run/main_scene="res://scenes/main.tscn"
 run/max_fps=60
+
+[autoload]
+WorldLaunchConfig="*res://src/core/world_launch_config.gd"
 
 [display]
 window/size/viewport_width=1280

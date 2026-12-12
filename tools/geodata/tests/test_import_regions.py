@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import import_regions as geodata  # noqa: E402
+import create_demo_world  # noqa: E402
 
 
 class RegionFormatTests(unittest.TestCase):
@@ -59,6 +60,51 @@ class RegionFormatTests(unittest.TestCase):
                 list(geodata._iter_xyz(path)),
                 [(391000.5, 5820000.5, 30.0), (391001.5, 5820001.5, 31.0)],
             )
+
+    def test_procedural_demo_world_uses_the_shared_buvx_writer(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "demo"
+            index = create_demo_world.write_demo_world(output)
+            region_path = output / index["region_files"][0]["file"]
+            region = geodata.read_region(region_path)
+            self.assertEqual(index["world_id"], create_demo_world.WORLD_ID)
+            self.assertEqual(index["feature_counts"]["buildings"], 2)
+            self.assertEqual(region["width"], create_demo_world.REGION_SIZE)
+            self.assertEqual(region["depth"], create_demo_world.REGION_SIZE)
+            self.assertEqual(region["height"], create_demo_world.REGION_HEIGHT)
+            self.assertEqual(region["region_x"], 0)
+            self.assertEqual(region["region_z"], 0)
+            self.assertEqual(region["voxels"], create_demo_world.build_demo_voxels())
+            self.assertTrue((output / "attribution.json").is_file())
+
+    def test_demo_has_walkable_backroom_and_standalone_kiosk(self) -> None:
+        voxels = create_demo_world.build_demo_voxels()
+
+        def voxel_at(x: int, y: int, z: int) -> int:
+            index = (y * create_demo_world.REGION_SIZE + z) * create_demo_world.REGION_SIZE + x
+            return voxels[index]
+
+        brick = create_demo_world.MATERIAL_IDS["brick"]
+        glass = create_demo_world.MATERIAL_IDS["glass"]
+        wood = create_demo_world.MATERIAL_IDS["wood"]
+        air = create_demo_world.MATERIAL_IDS["air"]
+        # The courtyard building retains its clear divider doorway into the backroom.
+        self.assertEqual(voxel_at(7, 3, 7), brick)
+        self.assertEqual(voxel_at(6, 3, 7), air)
+        self.assertEqual(voxel_at(6, 4, 7), air)
+        self.assertEqual(voxel_at(6, 5, 7), brick)
+        self.assertEqual(voxel_at(6, 3, 6), air)
+        self.assertEqual(voxel_at(6, 3, 8), air)
+        # The detached kiosk has solid walls, an open two-cell door, windows, and a roof.
+        self.assertEqual(voxel_at(22, 3, 10), brick)
+        self.assertEqual(voxel_at(22, 4, 10), glass)
+        self.assertEqual(voxel_at(24, 3, 10), air)
+        self.assertEqual(voxel_at(24, 3, 12), air)
+        self.assertEqual(voxel_at(25, 4, 12), air)
+        self.assertEqual(voxel_at(24, 5, 12), brick)
+        self.assertEqual(voxel_at(23, 4, 12), glass)
+        self.assertEqual(voxel_at(24, 3, 13), air)
+        self.assertEqual(voxel_at(24, 6, 10), wood)
 
     def test_region_writer_rejects_invalid_header_values_and_materials(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -206,7 +252,9 @@ class OfflineImportTests(unittest.TestCase):
 
             index = json.loads((output_path / "region_index.json").read_text(encoding="utf-8"))
             self.assertEqual(index["crs"], "EPSG:25833")
+            self.assertTrue(index["world_id"].startswith("buvx-"))
             self.assertGreater(len(index["region_files"]), 0)
+            self.assertTrue(all("payload_crc32" in item for item in index["region_files"]))
             self.assertGreater(index["feature_counts"]["buildings"], 0)
             self.assertGreater(index["dem_samples_in_bounds"], 0)
 

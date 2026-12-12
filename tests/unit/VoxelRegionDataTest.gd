@@ -34,6 +34,17 @@ func test_rejects_bad_version_and_checksum() -> void:
 	assert_str(str(checksum_result.get("error", ""))).contains("checksum")
 
 
+func test_rejects_runtime_only_workbench_material_in_source_buvx() -> void:
+	var raw_voxels := PackedByteArray([8, 1, 2, 3])
+	var encoded := _encode_region()
+	encoded.resize(RegionFormat.HEADER_BYTES)
+	encoded.encode_u32(32, RegionFormat.crc32(raw_voxels))
+	encoded.append_array(raw_voxels.compress(FileAccess.COMPRESSION_DEFLATE))
+	var result := RegionFormat.decode_bytes(encoded)
+	assert_bool(bool(result.get("ok", true))).is_false()
+	assert_str(str(result.get("error", ""))).contains("unknown material")
+
+
 func test_rejects_truncated_header() -> void:
 	var result := RegionFormat.decode_bytes(PackedByteArray([0x42, 0x55, 0x56, 0x58]))
 	assert_bool(bool(result.get("ok", true))).is_false()

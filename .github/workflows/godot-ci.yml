@@ -13,6 +13,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gdscript-quality:
+    name: GDScript format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check GDScript formatting and lint
+        run: |
+          python3 -m pip install --disable-pip-version-check gdtoolkit==4.5.0
+          gdformat --check src tests scripts/*.gd
+          gdlint src tests scripts/*.gd
+
   python-geodata:
     name: Offline geodata importer tests · headless
     runs-on: ubuntu-latest
@@ -68,7 +84,7 @@ jobs:
 
           echo "Changed paths in this push:"
           cat "${changed_paths}"
-          if grep -Eq '^(project\.godot|scenes/.*|src/.*|tests/.*|scripts/(build_godot_voxel\.sh|verify_voxel_module\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
+          if grep -Eq '^(project\.godot|scenes/.*|src/.*|tests/.*|assets/demo_world/.*|tools/geodata/create_demo_world\.py|scripts/(build_godot_voxel\.sh|verify_voxel_module\.gd|smoke_test_demo\.gd|smoke_test_imported_navigation\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
             echo "should_run=true" >> "${GITHUB_OUTPUT}"
             echo "Custom-engine paths changed; enabling the build."
           else
@@ -121,7 +137,6 @@ jobs:
         run: |
           "$GODOT_BUILD_DIR/godot/bin/godot.linuxbsd.editor.x86_64" \
             --headless --path "$GITHUB_WORKSPACE" -s -d \
-            --remote-debug tcp://127.0.0.1:0 \
             res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
             --ignoreHeadlessMode -a res://tests
       - name: Publish custom-engine GdUnit failure details

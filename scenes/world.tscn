@@ -1,0 +1,58 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://src/core/world_session.gd" id="1_session"]
+[ext_resource type="Script" path="res://src/world/voxel/voxel_world.gd" id="2_world"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://src/ui/game_hud.gd" id="4_hud"]
+[ext_resource type="Script" path="res://src/gameplay/world_clock.gd" id="5_clock"]
+[ext_resource type="Script" path="res://src/entities/entity_registry.gd" id="6_registry"]
+[ext_resource type="PackedScene" path="res://scenes/npc.tscn" id="7_npc"]
+[ext_resource type="PackedScene" path="res://scenes/vehicle.tscn" id="8_vehicle"]
+[ext_resource type="PackedScene" path="res://scenes/interior_transition_router.tscn" id="9_interior"]
+[ext_resource type="PackedScene" path="res://scenes/backroom_transition_router.tscn" id="10_backroom"]
+[ext_resource type="PackedScene" path="res://scenes/kiosk_transition_router.tscn" id="11_kiosk"]
+
+[sub_resource type="Environment" id="OutdoorEnvironment"]
+background_mode = 1
+background_color = Color(0.055, 0.075, 0.095, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.62, 0.66, 1)
+ambient_light_energy = 0.38
+
+[node name="World" type="Node3D"]
+script = ExtResource("1_session")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("OutdoorEnvironment")
+
+[node name="WorldClock" type="Node" parent="."]
+script = ExtResource("5_clock")
+
+[node name="VoxelWorld" type="Node3D" parent="."]
+script = ExtResource("2_world")
+index_path = "res://assets/demo_world/region_index.json"
+stream_radius = 1
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="EntityRegistry" type="Node" parent="."]
+script = ExtResource("6_registry")
+
+[node name="Resident" parent="." instance=ExtResource("7_npc")]
+
+[node name="Vehicle" parent="." instance=ExtResource("8_vehicle")]
+
+[node name="CourtyardTransition" parent="." instance=ExtResource("9_interior")]
+
+[node name="BackroomTransition" parent="." instance=ExtResource("10_backroom")]
+
+[node name="KioskTransition" parent="." instance=ExtResource("11_kiosk")]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-52, -35, 0)
+light_energy = 1.15
+shadow_enabled = true
+directional_shadow_mode = 0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")
