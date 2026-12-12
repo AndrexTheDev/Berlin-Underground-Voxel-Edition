@@ -167,8 +167,9 @@ static func _create_patch(
 		var distance := int(reachable_distances[cell])
 		if distance > int(reachable_distances[farthest_cell]):
 			farthest_cell = cell
+		var cell_region: VoxelRegion = cell_regions[cell]
 		if (
-			cell_regions[cell].region_coordinate != center_region_coordinate
+			cell_region.region_coordinate != center_region_coordinate
 			and distance > int(reachable_distances[farthest_external_cell])
 		):
 			farthest_external_cell = cell

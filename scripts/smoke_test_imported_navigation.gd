@@ -104,12 +104,25 @@ func _run_smoke_test() -> void:
 		await _fail("The imported resident's patrol destination did not cross the region seam.")
 		return
 
+	resident.walk_speed = 4.0
 	var initial_position := resident.global_position
 	clock.set_time_seconds(clock.day_length_seconds * 7.0 / 24.0)
-	for _frame in range(90):
+	var crossed_region_seam := false
+	for _frame in range(600):
 		await physics_frame
+		if (
+			VoxelWorldData.region_for_world_position(
+				voxel_world.world_index, resident.global_position
+			)
+			== adjacent_coordinate
+		):
+			crossed_region_seam = true
+			break
 	if resident.current_activity != "wander" or resident.navigation_fallback:
-		await _fail("The imported-world resident did not resolve its local patrol route.")
+		await _fail("The imported-world resident did not resolve its cross-region patrol route.")
+		return
+	if not crossed_region_seam:
+		await _fail("The imported-world resident did not traverse the adjacent region seam.")
 		return
 	if resident.global_position.distance_to(initial_position) < 0.1:
 		await _fail("The imported-world resident did not move along the voxel navigation patch.")
