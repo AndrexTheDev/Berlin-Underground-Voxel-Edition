@@ -18,6 +18,7 @@ func test_flat_voxel_ground_generates_a_bounded_navigation_patch() -> void:
 	assert_bool(bool(result.get("ok", false))).is_true()
 	assert_int(int(result.get("walkable_cell_count", 0))).is_equal(169)
 	assert_bool(float(result.get("path_distance_m", 0.0)) >= 2.0).is_true()
+	assert_bool(result.get("cell_bounds", Rect2i()) == Rect2i(2, 2, 13, 13)).is_true()
 	var navigation_region := result.get("navigation_region") as NavigationRegion3D
 	assert_bool(navigation_region != null).is_true()
 	if navigation_region == null:
@@ -32,6 +33,41 @@ func test_flat_voxel_ground_generates_a_bounded_navigation_patch() -> void:
 	var start_point: Vector3 = patrol_points[1]
 	assert_bool(start_point.is_equal_approx(center)).is_true()
 	assert_bool(target_point.distance_to(center) >= 2.0).is_true()
+
+
+func test_multiregion_patch_connects_adjacent_voxel_regions() -> void:
+	var home_region := _make_flat_region(Vector2i.ZERO)
+	var adjacent_region := _make_flat_region(Vector2i(1, 0))
+	auto_free(home_region)
+	auto_free(adjacent_region)
+	home_region.position = Vector3.ZERO
+	adjacent_region.position = Vector3(REGION_WIDTH, 0.0, 0.0)
+	add_child(home_region)
+	add_child(adjacent_region)
+	var center := Vector3(REGION_WIDTH - 0.5, 2.0, 8.5)
+	var regions := {Vector2i.ZERO: home_region, Vector2i(1, 0): adjacent_region}
+	var required_regions := NavigationRoute.required_region_coordinates(home_region, center)
+	assert_int(required_regions.size()).is_equal(9)
+
+	var result := NavigationRoute.create_multiregion_patch(regions, Vector2i.ZERO, center)
+	assert_bool(bool(result.get("ok", false))).is_true()
+	assert_int(int(result.get("walkable_cell_count", 0))).is_equal(512)
+	assert_int(int(result.get("region_count", 0))).is_equal(2)
+	assert_bool(float(result.get("path_distance_m", 0.0)) > float(REGION_WIDTH)).is_true()
+	var bounds_by_region: Dictionary = result.get("cell_bounds_by_region", {})
+	assert_bool(bounds_by_region.has(Vector2i.ZERO)).is_true()
+	assert_bool(bounds_by_region.has(Vector2i(1, 0))).is_true()
+	var navigation_region := result.get("navigation_region") as NavigationRegion3D
+	assert_bool(navigation_region != null).is_true()
+	if navigation_region == null:
+		return
+	auto_free(navigation_region)
+	assert_int(navigation_region.navigation_mesh.get_polygon_count()).is_equal(512)
+	var patrol_points: Array = result.get("patrol_points", [])
+	assert_int(patrol_points.size()).is_equal(2)
+	if patrol_points.size() == 2:
+		var farthest_point: Vector3 = patrol_points[0]
+		assert_bool(farthest_point.x >= REGION_WIDTH).is_true()
 
 
 func test_water_and_unclimbable_voxels_do_not_join_the_patrol_patch() -> void:
@@ -98,7 +134,7 @@ func test_spawn_and_ceiling_validation_preserve_idle_fallback() -> void:
 	assert_bool(bool(obstructed_spawn.get("ok", true))).is_false()
 
 
-func _make_flat_region() -> VoxelRegion:
+func _make_flat_region(coordinate: Vector2i = Vector2i.ZERO) -> VoxelRegion:
 	var voxels := PackedByteArray()
 	voxels.resize(REGION_WIDTH * REGION_DEPTH * REGION_HEIGHT)
 	for z in range(REGION_DEPTH):
@@ -117,8 +153,8 @@ func _make_flat_region() -> VoxelRegion:
 				"voxels": voxels,
 			},
 			null,
-			Vector2i.ZERO,
-			Vector2i.ZERO,
+			coordinate,
+			coordinate,
 			1.0
 		)
 	)

@@ -2,6 +2,9 @@ class_name VoxelWorld
 extends Node3D
 
 signal world_status(message: String, is_error: bool)
+signal voxel_edit_committed(
+	region_coordinate: Vector2i, local_cell: Vector3i, previous_material: int, material_id: int
+)
 
 ## Region streaming, save migration boundary, and authoritative local voxel edit API.
 const VOID_RECOVERY_HEIGHT_M := -64.0
@@ -10,7 +13,7 @@ const WORLD_BOUNDARY_CENTER_Y := 0.0
 const WORLD_BOUNDARY_THICKNESS_M := 0.5
 const PLAYER_HEIGHT_M := 1.8
 const MAX_NEARBY_PROBE_CELLS := 300000
-const MAX_PINNED_REGIONS := 8
+const MAX_PINNED_REGIONS := 12
 
 @export_file("*.json") var index_path := "res://assets/demo_world/region_index.json"
 @export_range(0, 8, 1) var stream_radius := 1
@@ -298,6 +301,9 @@ func try_edit_voxel(world_position: Vector3, material_id: int) -> Dictionary:
 		world_status.emit(message, true)
 		return _failure(message)
 	_rebuild_neighbors(coordinate, local_x, local_z)
+	voxel_edit_committed.emit(
+		coordinate, Vector3i(local_x, absolute_y, local_z), previous_material, material_id
+	)
 	return {"ok": true, "material_id": material_id, "previous_material": previous_material}
 
 

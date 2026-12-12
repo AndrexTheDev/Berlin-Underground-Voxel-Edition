@@ -1,9 +1,13 @@
 class_name VoxelNavigationRoute
 extends RefCounted
 
-## Builds a bounded walkable patch from loaded voxel columns for imported-world patrols.
+## Builds bounded walkable voxel patches for imported-world patrols.
 const PATCH_RADIUS_CELLS := 6
 const MAX_PATCH_CELLS := (PATCH_RADIUS_CELLS * 2 + 1) * (PATCH_RADIUS_CELLS * 2 + 1)
+const MULTI_REGION_MAX_RADIUS_CELLS := 18
+const MAX_MULTIREGION_PATCH_CELLS := (
+	(MULTI_REGION_MAX_RADIUS_CELLS * 2 + 1) * (MULTI_REGION_MAX_RADIUS_CELLS * 2 + 1)
+)
 const AGENT_HEIGHT_M := 1.7
 const MAX_AGENT_RADIUS_M := 0.2
 const MAX_CLIMB_M := 0.25
@@ -14,23 +18,27 @@ const CARDINAL_DIRECTIONS := [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector
 
 
 static func create_patch(region: VoxelRegion, center: Vector3) -> Dictionary:
-	if (
-		not is_instance_valid(region)
-		or region.is_queued_for_deletion()
-		or not is_finite(center.x)
-		or not is_finite(center.y)
-		or not is_finite(center.z)
-		or not is_finite(region.voxel_size_m)
-		or region.voxel_size_m <= 0.0
-		or region.region_width <= 0
-		or region.region_depth <= 0
-		or region.height <= 0
-	):
+	if not _is_valid_region(region):
 		return _failure("navigation patch input is invalid")
+	return _create_patch(
+		{region.region_coordinate: region},
+		region.region_coordinate,
+		center,
+		PATCH_RADIUS_CELLS,
+		MAX_PATCH_CELLS
+	)
+
+
+static func required_region_coordinates(region: VoxelRegion, center: Vector3) -> Array[Vector2i]:
+	var coordinates: Array[Vector2i] = []
+	if not _is_valid_region(region):
+		return coordinates
 	var local_center := region.to_local(center)
-	var voxel_size := region.voxel_size_m
+	if not is_finite(local_center.x) or not is_finite(local_center.z):
+		return coordinates
 	var center_cell := Vector2i(
-		int(floor(local_center.x / voxel_size)), int(floor(local_center.z / voxel_size))
+		int(floor(local_center.x / region.voxel_size_m)),
+		int(floor(local_center.z / region.voxel_size_m))
 	)
 	if (
 		center_cell.x < 0
@@ -38,49 +46,140 @@ static func create_patch(region: VoxelRegion, center: Vector3) -> Dictionary:
 		or center_cell.y < 0
 		or center_cell.y >= region.region_depth
 	):
+		return coordinates
+	var radius := _multiregion_radius(region)
+	var first_region_x := _floor_div(center_cell.x - radius, region.region_width)
+	var last_region_x := _floor_div(center_cell.x + radius, region.region_width)
+	var first_region_z := _floor_div(center_cell.y - radius, region.region_depth)
+	var last_region_z := _floor_div(center_cell.y + radius, region.region_depth)
+	for region_z in range(first_region_z, last_region_z + 1):
+		for region_x in range(first_region_x, last_region_x + 1):
+			coordinates.append(region.region_coordinate + Vector2i(region_x, region_z))
+	return coordinates
+
+
+static func create_multiregion_patch(
+	regions: Dictionary, center_region_coordinate: Vector2i, center: Vector3
+) -> Dictionary:
+	var home_region := regions.get(center_region_coordinate) as VoxelRegion
+	if not _is_valid_region(home_region):
+		return _failure("multi-region navigation patch has no valid home region")
+	var radius := _multiregion_radius(home_region)
+	return _create_patch(
+		regions, center_region_coordinate, center, radius, MAX_MULTIREGION_PATCH_CELLS
+	)
+
+
+static func _create_patch(
+	regions: Dictionary,
+	center_region_coordinate: Vector2i,
+	center: Vector3,
+	radius: int,
+	max_patch_cells: int
+) -> Dictionary:
+	var home_region := regions.get(center_region_coordinate) as VoxelRegion
+	if (
+		not _is_valid_region(home_region)
+		or not is_finite(center.x)
+		or not is_finite(center.y)
+		or not is_finite(center.z)
+	):
+		return _failure("navigation patch input is invalid")
+	for coordinate_value in regions:
+		var coordinate: Vector2i = coordinate_value
+		var candidate_region := regions[coordinate] as VoxelRegion
+		if (
+			not _is_valid_region(candidate_region)
+			or candidate_region.region_coordinate != coordinate
+		):
+			return _failure("navigation patch contains an invalid region")
+		if (
+			candidate_region.region_width != home_region.region_width
+			or candidate_region.region_depth != home_region.region_depth
+			or not is_equal_approx(candidate_region.voxel_size_m, home_region.voxel_size_m)
+		):
+			return _failure("navigation patch regions use incompatible voxel grids")
+
+	var local_center := home_region.to_local(center)
+	var voxel_size := home_region.voxel_size_m
+	var center_cell := Vector2i(
+		int(floor(local_center.x / voxel_size)), int(floor(local_center.z / voxel_size))
+	)
+	if (
+		center_cell.x < 0
+		or center_cell.x >= home_region.region_width
+		or center_cell.y < 0
+		or center_cell.y >= home_region.region_depth
+	):
 		return _failure("resident spawn is outside its voxel region")
 
 	var walkable_cells: Dictionary = {}
-	var min_x := maxi(0, center_cell.x - PATCH_RADIUS_CELLS)
-	var max_x := mini(region.region_width - 1, center_cell.x + PATCH_RADIUS_CELLS)
-	var min_z := maxi(0, center_cell.y - PATCH_RADIUS_CELLS)
-	var max_z := mini(region.region_depth - 1, center_cell.y + PATCH_RADIUS_CELLS)
+	var cell_regions: Dictionary = {}
+	var cell_bounds_by_region: Dictionary = {}
+	var min_x := center_cell.x - radius
+	var max_x := center_cell.x + radius
+	var min_z := center_cell.y - radius
+	var max_z := center_cell.y + radius
 	var clearance_voxels := maxi(1, int(ceil(AGENT_HEIGHT_M / voxel_size)))
 	var water_material_id := int(VoxelWorldData.MATERIAL_IDS["water"])
-	for z in range(min_z, max_z + 1):
-		for x in range(min_x, max_x + 1):
-			var surface_y := _surface_y(region, x, z)
+	for grid_z in range(min_z, max_z + 1):
+		var region_offset_z := _floor_div(grid_z, home_region.region_depth)
+		var local_z := grid_z - region_offset_z * home_region.region_depth
+		for grid_x in range(min_x, max_x + 1):
+			var region_offset_x := _floor_div(grid_x, home_region.region_width)
+			var local_x := grid_x - region_offset_x * home_region.region_width
+			var coordinate := center_region_coordinate + Vector2i(region_offset_x, region_offset_z)
+			var source_region := regions.get(coordinate) as VoxelRegion
+			if source_region == null:
+				continue
+			_include_cell_bounds(cell_bounds_by_region, coordinate, Vector2i(local_x, local_z))
+			var surface_y := _surface_y(source_region, local_x, local_z)
 			if surface_y == NO_SURFACE:
 				continue
-			var support_material := region.get_voxel_local(x, surface_y - 1, z)
+			var support_material := source_region.get_voxel_local(local_x, surface_y - 1, local_z)
 			if support_material == 0 or support_material == water_material_id:
 				continue
 			var has_clearance := true
 			for clearance in range(clearance_voxels):
-				if region.get_voxel_local(x, surface_y + clearance, z) != 0:
+				if source_region.get_voxel_local(local_x, surface_y + clearance, local_z) != 0:
 					has_clearance = false
 					break
 			if has_clearance:
-				walkable_cells[Vector2i(x, z)] = surface_y
-	if not walkable_cells.has(center_cell):
+				var cell := Vector2i(grid_x, grid_z)
+				walkable_cells[cell] = surface_y
+				cell_regions[cell] = source_region
+	var home_cell := center_cell
+	if not walkable_cells.has(home_cell):
 		return _failure("resident spawn has no dry, clear walkable voxel column")
-	var center_surface_y := int(walkable_cells[center_cell])
+	var center_surface_y := int(walkable_cells[home_cell])
 	if absf(float(center_surface_y) * voxel_size - local_center.y) > MAX_SPAWN_HEIGHT_ERROR_M:
 		return _failure("resident spawn is not standing on its walkable voxel surface")
 
-	var reachable_distances := _connected_cells(center_cell, walkable_cells, voxel_size)
+	var reachable_distances := _connected_cells(home_cell, walkable_cells, voxel_size)
 	if reachable_distances.size() < 2:
 		return _failure("resident spawn has no connected patrol area")
-	var farthest_cell := center_cell
+	if reachable_distances.size() > max_patch_cells:
+		return _failure("navigation patch exceeded its safe polygon limit")
+	var farthest_cell := home_cell
+	var farthest_external_cell := home_cell
 	for cell_value in reachable_distances:
 		var cell: Vector2i = cell_value
-		if int(reachable_distances[cell]) > int(reachable_distances[farthest_cell]):
+		var distance := int(reachable_distances[cell])
+		if distance > int(reachable_distances[farthest_cell]):
 			farthest_cell = cell
+		if (
+			cell_regions[cell].region_coordinate != center_region_coordinate
+			and distance > int(reachable_distances[farthest_external_cell])
+		):
+			farthest_external_cell = cell
 	var path_distance_m := float(reachable_distances[farthest_cell]) * voxel_size
 	if path_distance_m < MIN_PATROL_DISTANCE_M:
 		return _failure("connected patrol area is too small for a useful route")
-	if reachable_distances.size() > MAX_PATCH_CELLS:
-		return _failure("navigation patch exceeded its safe polygon limit")
+	if (
+		farthest_external_cell != home_cell
+		and float(reachable_distances[farthest_external_cell]) * voxel_size >= MIN_PATROL_DISTANCE_M
+	):
+		farthest_cell = farthest_external_cell
 
 	var navigation_mesh := NavigationMesh.new()
 	navigation_mesh.agent_radius = minf(MAX_AGENT_RADIUS_M, voxel_size * 0.25)
@@ -90,17 +189,32 @@ static func create_patch(region: VoxelRegion, center: Vector3) -> Dictionary:
 	var polygons: Array[PackedInt32Array] = []
 	for cell_value in reachable_distances:
 		var cell: Vector2i = cell_value
-		var surface_y := int(walkable_cells[cell])
+		var source_region: VoxelRegion = cell_regions[cell]
+		var source_local_cell := _source_local_cell(home_region, source_region, cell)
 		var base_vertex := vertices.size()
-		var left := float(cell.x) * voxel_size
-		var right := float(cell.x + 1) * voxel_size
-		var near_z := float(cell.y) * voxel_size
-		var far_z := float(cell.y + 1) * voxel_size
-		var floor_height := float(surface_y) * voxel_size
-		vertices.append(Vector3(left, floor_height, near_z))
-		vertices.append(Vector3(left, floor_height, far_z))
-		vertices.append(Vector3(right, floor_height, far_z))
-		vertices.append(Vector3(right, floor_height, near_z))
+		var floor_height := float(int(walkable_cells[cell])) * voxel_size
+		var corners := [
+			Vector3(
+				source_local_cell.x * voxel_size, floor_height, source_local_cell.y * voxel_size
+			),
+			Vector3(
+				source_local_cell.x * voxel_size,
+				floor_height,
+				(source_local_cell.y + 1) * voxel_size
+			),
+			Vector3(
+				(source_local_cell.x + 1) * voxel_size,
+				floor_height,
+				(source_local_cell.y + 1) * voxel_size
+			),
+			Vector3(
+				(source_local_cell.x + 1) * voxel_size,
+				floor_height,
+				source_local_cell.y * voxel_size
+			),
+		]
+		for corner: Vector3 in corners:
+			vertices.append(home_region.to_local(source_region.to_global(corner)))
 		polygons.append(
 			PackedInt32Array([base_vertex, base_vertex + 1, base_vertex + 2, base_vertex + 3])
 		)
@@ -110,9 +224,14 @@ static func create_patch(region: VoxelRegion, center: Vector3) -> Dictionary:
 	var navigation_region := NavigationRegion3D.new()
 	navigation_region.name = "ImportedVoxelNavigation"
 	navigation_region.navigation_mesh = navigation_mesh
+	var target_region: VoxelRegion = cell_regions[farthest_cell]
 	var patrol_points: Array[Vector3] = [
-		_world_cell_center(region, farthest_cell, int(walkable_cells[farthest_cell])),
-		_world_cell_center(region, center_cell, int(walkable_cells[center_cell])),
+		_world_cell_center(
+			target_region,
+			_source_local_cell(home_region, target_region, farthest_cell),
+			int(walkable_cells[farthest_cell])
+		),
+		_world_cell_center(home_region, home_cell, center_surface_y),
 	]
 	return {
 		"ok": true,
@@ -120,7 +239,50 @@ static func create_patch(region: VoxelRegion, center: Vector3) -> Dictionary:
 		"patrol_points": patrol_points,
 		"walkable_cell_count": reachable_distances.size(),
 		"path_distance_m": path_distance_m,
+		"cell_bounds": Rect2i(min_x, min_z, max_x - min_x + 1, max_z - min_z + 1),
+		"cell_bounds_by_region": cell_bounds_by_region,
+		"region_count": cell_bounds_by_region.size(),
 	}
+
+
+static func _source_local_cell(
+	home_region: VoxelRegion, source_region: VoxelRegion, grid_cell: Vector2i
+) -> Vector2i:
+	var region_offset := source_region.region_coordinate - home_region.region_coordinate
+	return Vector2i(
+		grid_cell.x - region_offset.x * home_region.region_width,
+		grid_cell.y - region_offset.y * home_region.region_depth
+	)
+
+
+static func _include_cell_bounds(
+	bounds_by_region: Dictionary, coordinate: Vector2i, local_cell: Vector2i
+) -> void:
+	if not bounds_by_region.has(coordinate):
+		bounds_by_region[coordinate] = Rect2i(local_cell, Vector2i.ONE)
+		return
+	var bounds: Rect2i = bounds_by_region[coordinate]
+	bounds_by_region[coordinate] = bounds.expand(local_cell)
+
+
+static func _multiregion_radius(region: VoxelRegion) -> int:
+	return mini(MULTI_REGION_MAX_RADIUS_CELLS, mini(region.region_width, region.region_depth))
+
+
+static func _floor_div(value: int, divisor: int) -> int:
+	return int(floor(float(value) / float(divisor)))
+
+
+static func _is_valid_region(region: VoxelRegion) -> bool:
+	return (
+		is_instance_valid(region)
+		and not region.is_queued_for_deletion()
+		and is_finite(region.voxel_size_m)
+		and region.voxel_size_m > 0.0
+		and region.region_width > 0
+		and region.region_depth > 0
+		and region.height > 0
+	)
 
 
 static func _surface_y(region: VoxelRegion, x: int, z: int) -> int:

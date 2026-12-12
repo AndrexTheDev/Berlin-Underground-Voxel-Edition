@@ -17,6 +17,11 @@ var _entity_save_enabled := false
 var _entity_state_found := false
 var _session_ready := false
 var _auto_save_elapsed := 0.0
+var _imported_navigation_coordinate := Vector2i(2147483647, 2147483647)
+var _imported_navigation_home_position := Vector3.ZERO
+var _imported_navigation_pinned_regions: Array[Vector2i] = []
+var _imported_navigation_bounds_by_region: Dictionary = {}
+var _imported_navigation_region: NavigationRegion3D
 
 @onready var voxel_world: VoxelWorld = $VoxelWorld
 @onready var player: PlayerController = $Player
@@ -46,6 +51,7 @@ func _ready() -> void:
 			"World could not be loaded: %s" % str(load_result.get("error", "unknown error"))
 		)
 		return
+	voxel_world.voxel_edit_committed.connect(_on_voxel_edit_committed)
 	var spawn_result := voxel_world.get_spawn_position()
 	if not bool(spawn_result.get("ok", false)):
 		player.set_physics_process(false)
@@ -186,39 +192,148 @@ func _configure_imported_resident_navigation() -> void:
 			)
 		)
 		return
-	var resident_region: VoxelRegion = voxel_world.loaded_regions.get(region_coordinate)
-	if resident_region == null:
+	_imported_navigation_coordinate = region_coordinate
+	_imported_navigation_home_position = resident.global_position
+	var home_region: VoxelRegion = voxel_world.loaded_regions.get(region_coordinate)
+	var required_coordinates := VoxelNavigationRouteScript.required_region_coordinates(
+		home_region, _imported_navigation_home_position
+	)
+	if required_coordinates.is_empty():
 		voxel_world.unpin_region(region_coordinate)
+		_imported_navigation_coordinate = Vector2i(2147483647, 2147483647)
 		hud.show_message(
-			"The imported-world resident will use idle fallback; its voxel region is unavailable.",
+			"The imported-world resident will use idle fallback; its navigation area is invalid.",
 			true
 		)
 		return
-	var navigation_result := VoxelNavigationRouteScript.create_patch(
-		resident_region, resident.global_position
-	)
-	if not bool(navigation_result.get("ok", false)):
-		voxel_world.unpin_region(region_coordinate)
+	_imported_navigation_pinned_regions.append(region_coordinate)
+	var region_records: Dictionary = voxel_world.world_index.get("region_records", {})
+	for required_coordinate in required_coordinates:
+		if required_coordinate == region_coordinate or not region_records.has(required_coordinate):
+			continue
+		if not voxel_world.pin_region(required_coordinate):
+			_release_imported_navigation_pins()
+			_imported_navigation_coordinate = Vector2i(2147483647, 2147483647)
+			hud.show_message(
+				(
+					"The imported-world resident will use idle fallback; a nearby route region "
+					+ "could not be pinned."
+				),
+				true
+			)
+			return
+		_imported_navigation_pinned_regions.append(required_coordinate)
+
+	var setup_result := _rebuild_imported_resident_navigation()
+	if not bool(setup_result.get("ok", false)):
+		_release_imported_navigation_pins()
+		_imported_navigation_coordinate = Vector2i(2147483647, 2147483647)
+		_imported_navigation_bounds_by_region.clear()
 		hud.show_message(
 			(
 				"The imported-world resident will use idle fallback: %s."
-				% str(navigation_result.get("error", "no walkable route was found"))
+				% str(setup_result.get("error", "no walkable route was found"))
 			),
 			true
 		)
 		return
+	resident.configure_clock(world_clock)
+
+
+func _on_voxel_edit_committed(
+	region_coordinate: Vector2i, local_cell: Vector3i, _previous_material: int, _material_id: int
+) -> void:
+	if _world_id == DEMO_WORLD_ID:
+		return
+	var bounds: Rect2i = _imported_navigation_bounds_by_region.get(region_coordinate, Rect2i())
+	if not bounds.has_point(Vector2i(local_cell.x, local_cell.z)):
+		return
+	var had_active_route := (
+		_imported_navigation_region != null
+		and is_instance_valid(_imported_navigation_region)
+		and not _imported_navigation_region.is_queued_for_deletion()
+	)
+	var refresh_result := _rebuild_imported_resident_navigation()
+	if not bool(refresh_result.get("ok", false)) and had_active_route:
+		(
+			hud
+			. show_message(
+				(
+					"The imported-world resident is idling because a voxel edit invalidated its route: %s."
+					% str(refresh_result.get("error", "no safe route remains"))
+				),
+				true
+			)
+		)
+
+
+func _rebuild_imported_resident_navigation() -> Dictionary:
+	if not is_instance_valid(resident) or resident.is_queued_for_deletion():
+		return {"ok": false, "error": "resident is unavailable"}
+	var resident_region: VoxelRegion = voxel_world.loaded_regions.get(
+		_imported_navigation_coordinate
+	)
+	if resident_region == null:
+		var had_route := _discard_imported_navigation_region()
+		resident.set_patrol_points([])
+		resident.evaluate_activity(world_clock.hour_of_day(), false)
+		return {
+			"ok": false,
+			"error": "the resident's voxel region is unavailable",
+			"had_route": had_route
+		}
+	var navigation_regions: Dictionary = {}
+	for coordinate in _imported_navigation_pinned_regions:
+		var loaded_region: VoxelRegion = voxel_world.loaded_regions.get(coordinate)
+		if loaded_region == null:
+			continue
+		navigation_regions[coordinate] = loaded_region
+	var navigation_result := VoxelNavigationRouteScript.create_multiregion_patch(
+		navigation_regions, _imported_navigation_coordinate, _imported_navigation_home_position
+	)
+	if not bool(navigation_result.get("ok", false)):
+		var had_route := _discard_imported_navigation_region()
+		resident.set_patrol_points([])
+		resident.evaluate_activity(world_clock.hour_of_day(), false)
+		return {
+			"ok": false,
+			"error": str(navigation_result.get("error", "no walkable route was found")),
+			"had_route": had_route,
+		}
 	var navigation_region := navigation_result.get("navigation_region") as NavigationRegion3D
 	var patrol_points: Variant = navigation_result.get("patrol_points", [])
 	if navigation_region == null or not resident.set_patrol_points(patrol_points):
 		if navigation_region != null:
 			navigation_region.free()
-		voxel_world.unpin_region(region_coordinate)
-		hud.show_message(
-			"The imported-world resident will use idle fallback; its patrol route is invalid.", true
-		)
-		return
+		var had_route := _discard_imported_navigation_region()
+		resident.set_patrol_points([])
+		resident.evaluate_activity(world_clock.hour_of_day(), false)
+		return {"ok": false, "error": "the rebuilt patrol route is invalid", "had_route": had_route}
+	_discard_imported_navigation_region()
 	resident_region.add_child(navigation_region)
-	resident.configure_clock(world_clock)
+	_imported_navigation_region = navigation_region
+	_imported_navigation_bounds_by_region = navigation_result.get("cell_bounds_by_region", {})
+	return {"ok": true, "region_count": int(navigation_result.get("region_count", 0))}
+
+
+func _release_imported_navigation_pins() -> void:
+	for coordinate in _imported_navigation_pinned_regions.duplicate():
+		voxel_world.unpin_region(coordinate)
+	_imported_navigation_pinned_regions.clear()
+
+
+func _discard_imported_navigation_region() -> bool:
+	if _imported_navigation_region == null or not is_instance_valid(_imported_navigation_region):
+		_imported_navigation_region = null
+		return false
+	var previous_region := _imported_navigation_region
+	var had_active_route := not previous_region.is_queued_for_deletion()
+	var previous_parent := previous_region.get_parent()
+	if previous_parent != null:
+		previous_parent.remove_child(previous_region)
+	previous_region.queue_free()
+	_imported_navigation_region = null
+	return had_active_route
 
 
 func _process(delta: float) -> void:

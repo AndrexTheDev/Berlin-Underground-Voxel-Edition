@@ -4,6 +4,8 @@ extends GdUnitTestSuite
 const TEST_SAVE_DIRECTORY := "user://tests/voxel_world_runtime"
 const TEST_WORLD_ID := "demo-city-square-v1"
 
+var _captured_voxel_edits: Array[Dictionary] = []
+
 
 func test_loads_spawns_edits_and_restores_a_world() -> void:
 	_clear_test_save()
@@ -29,6 +31,30 @@ func test_loads_spawns_edits_and_restores_a_world() -> void:
 	assert_bool(bool(reload_result.get("ok", false))).is_true()
 	var reloaded_region: VoxelRegion = reloaded_world.loaded_regions[Vector2i.ZERO]
 	assert_int(reloaded_region.get_voxel_local(16, 2, 16)).is_equal(0)
+	_clear_test_save()
+
+
+func test_committed_voxel_edits_emit_the_saved_cell_and_material_delta() -> void:
+	_clear_test_save()
+	var world := _make_world()
+	assert_bool(bool(world.load_world().get("ok", false))).is_true()
+	_captured_voxel_edits.clear()
+	world.voxel_edit_committed.connect(_capture_voxel_edit)
+
+	var edit_result := world.try_edit_voxel(Vector3(16.5, 2.5, 16.5), 0)
+	assert_bool(bool(edit_result.get("ok", false))).is_true()
+	assert_bool(FileAccess.file_exists(_test_save_path())).is_true()
+	assert_int(_captured_voxel_edits.size()).is_equal(1)
+	if _captured_voxel_edits.size() == 1:
+		var committed_edit: Dictionary = _captured_voxel_edits[0]
+		assert_bool(committed_edit["region_coordinate"] == Vector2i.ZERO).is_true()
+		assert_bool(committed_edit["local_cell"] == Vector3i(16, 2, 16)).is_true()
+		assert_int(int(committed_edit["previous_material"])).is_equal(1)
+		assert_int(int(committed_edit["material_id"])).is_equal(0)
+
+	var rejected_edit := world.try_edit_voxel(Vector3(16.5, 2.5, 16.5), 0)
+	assert_bool(bool(rejected_edit.get("ok", true))).is_false()
+	assert_int(_captured_voxel_edits.size()).is_equal(1)
 	_clear_test_save()
 
 
@@ -117,6 +143,22 @@ func test_corrupt_save_is_preserved_and_disables_edits() -> void:
 	var original_file := FileAccess.open(path, FileAccess.READ)
 	assert_str(original_file.get_as_text()).is_equal("this is not valid JSON")
 	_clear_test_save()
+
+
+func _capture_voxel_edit(
+	region_coordinate: Vector2i, local_cell: Vector3i, previous_material: int, material_id: int
+) -> void:
+	(
+		_captured_voxel_edits
+		. append(
+			{
+				"region_coordinate": region_coordinate,
+				"local_cell": local_cell,
+				"previous_material": previous_material,
+				"material_id": material_id,
+			}
+		)
+	)
 
 
 func _make_world() -> VoxelWorld:
