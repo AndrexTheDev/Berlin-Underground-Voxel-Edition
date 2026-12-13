@@ -27,7 +27,9 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check gdtoolkit==4.5.0
           gdformat --check src tests scripts/*.gd
+          gdformat --check tools/visual_qa.gd tools/rig_audit.gd tools/rig_rest_fixer.gd
           gdlint src tests scripts/*.gd
+          gdlint tools/visual_qa.gd tools/rig_audit.gd tools/rig_rest_fixer.gd
 
   python-geodata:
     name: Offline geodata importer tests · headless
@@ -84,7 +86,7 @@ jobs:
 
           echo "Changed paths in this push:"
           cat "${changed_paths}"
-          if grep -Eq '^(project\.godot|scenes/.*|src/.*|tests/.*|assets/demo_world/.*|tools/geodata/create_demo_world\.py|scripts/(build_godot_voxel\.sh|verify_voxel_module\.gd|smoke_test_demo\.gd|smoke_test_imported_navigation\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
+          if grep -Eq '^(project\.godot|scenes/.*|src/.*|tests/.*|assets/(demo_world|kenney)/.*|tools/(geodata/create_demo_world\.py|visual_qa\.gd|rig_audit\.gd|rig_rest_fixer\.gd)|scripts/(build_godot_voxel\.sh|run_visual_qa\.sh|run_rig_audit\.sh|verify_voxel_module\.gd|smoke_test_demo\.gd|smoke_test_imported_navigation\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
             echo "should_run=true" >> "${GITHUB_OUTPUT}"
             echo "Custom-engine paths changed; enabling the build."
           else
@@ -183,3 +185,33 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE" \
             --script res://scripts/smoke_test_imported_navigation.gd
+      - name: Run read-only rig and humanoid profile audit
+        if: matrix.godot-version == '4.7.2'
+        env:
+          GODOT_BIN: /home/runner/godot-linux/godot
+        run: ./scripts/run_rig_audit.sh
+      - name: Install Xvfb and Mesa software OpenGL
+        if: matrix.godot-version == '4.7.2'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends xvfb libgl1-mesa-dri
+      - name: Capture GPU-free visual QA at two aspect ratios
+        if: matrix.godot-version == '4.7.2'
+        env:
+          GODOT_BIN: /home/runner/godot-linux/godot
+        run: |
+          ./scripts/run_visual_qa.sh \
+            --resolution 1280x720 \
+            --output-dir "$RUNNER_TEMP/visual-qa/1280x720" \
+            --debug-overlays
+          ./scripts/run_visual_qa.sh \
+            --resolution 1024x768 \
+            --output-dir "$RUNNER_TEMP/visual-qa/1024x768"
+      - name: Upload software-rendered visual QA captures
+        if: always() && matrix.godot-version == '4.7.2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-qa-captures
+          path: ${{ runner.temp }}/visual-qa/
+          if-no-files-found: warn
+          retention-days: 7

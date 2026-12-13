@@ -23,6 +23,10 @@ window/vsync/vsync_mode=1
 [physics]
 3d/physics_engine="Jolt Physics"
 common/physics_ticks_per_second=60
+; Reduce cracks/snags on the exposed-face ArrayMesh collision meshes used by VoxelRegion.
+jolt_physics_3d/simulation/use_enhanced_internal_edge_removal=true
+jolt_physics_3d/queries/use_enhanced_internal_edge_removal=true
+jolt_physics_3d/motion_queries/use_enhanced_internal_edge_removal=true
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

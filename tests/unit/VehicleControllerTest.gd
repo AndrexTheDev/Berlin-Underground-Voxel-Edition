@@ -35,6 +35,24 @@ func test_driver_handoff_restores_player_and_cameras_on_exit() -> void:
 	assert_bool(player.camera.current).is_true()
 
 
+func test_physics_rotation_updates_all_imported_wheel_meshes() -> void:
+	var vehicle := VehicleScene.instantiate() as VehicleController
+	auto_free(vehicle)
+	add_child(vehicle)
+
+	var wheels := vehicle.find_children("wheel-*", "MeshInstance3D", true, false)
+	assert_int(wheels.size()).is_equal(4)
+	var original_bases: Array[Basis] = []
+	for wheel_value in wheels:
+		var wheel := wheel_value as MeshInstance3D
+		original_bases.append(wheel.transform.basis)
+
+	vehicle._animate_wheels(2.0, 0.25)
+	for index in range(wheels.size()):
+		var wheel := wheels[index] as MeshInstance3D
+		assert_bool(wheel.transform.basis.is_equal_approx(original_bases[index])).is_false()
+
+
 func test_rejects_distant_driver_and_restores_serialized_state_safely() -> void:
 	var vehicle := VehicleScene.instantiate() as VehicleController
 	var player := PlayerScene.instantiate() as PlayerController

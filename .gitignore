@@ -7,6 +7,9 @@ export_presets.cfg
 # Custom Godot + Voxel Tools source/build tree (can exceed repository size limits)
 .godot-custom-build/
 
+# Locally generated visual QA screenshots and movie captures
+/artifacts/visual_qa/
+
 # Python test/import caches and local development environment
 .venv/
 __pycache__/

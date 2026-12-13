@@ -5,6 +5,7 @@ const MAX_PERSISTED_COORDINATE := 1000000.0
 const MAX_PERSISTED_ODOMETER_M := 10000000000.0
 const MAX_SPEED_MPS := 20.0
 const MAX_ENTER_DISTANCE_M := 4.0
+const WHEEL_RADIUS_M := 0.3
 
 @export var entity_id := "vehicle:demo:car"
 @export_range(2.0, MAX_SPEED_MPS, 0.5) var max_speed_mps := 10.0
@@ -28,6 +29,12 @@ var _gravity := 9.8
 @onready var _driver_seat: Marker3D = $DriverSeat
 @onready var _exit_marker: Marker3D = $ExitMarker
 @onready var _vehicle_camera: Camera3D = $VehicleCamera
+@onready var _wheel_meshes: Array[MeshInstance3D] = [
+	get_node("KenneyTruck/wheel-front-left") as MeshInstance3D,
+	get_node("KenneyTruck/wheel-front-right") as MeshInstance3D,
+	get_node("KenneyTruck/wheel-back-left") as MeshInstance3D,
+	get_node("KenneyTruck/wheel-back-right") as MeshInstance3D,
+]
 
 
 func _ready() -> void:
@@ -133,8 +140,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var input_direction := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	rotate_y(-input_direction.x * steering_radians_per_second * delta)
-	var forward := -global_transform.basis.z
-	var target_velocity := forward * (-input_direction.y * max_speed_mps)
+	var forward: Vector3 = -global_transform.basis.z
+	var target_velocity: Vector3 = forward * (-input_direction.y * max_speed_mps)
 	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration_mps2 * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration_mps2 * delta)
 	if is_on_floor():
@@ -144,6 +151,17 @@ func _physics_process(delta: float) -> void:
 	var previous_position := global_position
 	move_and_slide()
 	odometer_m += previous_position.distance_to(global_position)
+	var signed_speed := velocity.dot(forward)
+	_animate_wheels(signed_speed, delta)
+
+
+func _animate_wheels(signed_speed_mps: float, delta: float) -> void:
+	if not is_finite(signed_speed_mps) or not is_finite(delta) or delta <= 0.0:
+		return
+	var wheel_rotation := -signed_speed_mps * delta / WHEEL_RADIUS_M
+	for wheel in _wheel_meshes:
+		if is_instance_valid(wheel):
+			wheel.rotate_object_local(Vector3.RIGHT, wheel_rotation)
 
 
 func _exit_tree() -> void:

@@ -8,13 +8,26 @@ Open this folder in Godot 4.6+ and run the project (`F6`/`F5` or the main scene)
 
 Controls: **WASD** move (and drive the nearby vehicle), **Space** jump, **Shift** sprint, **mouse** look, **F** enter/exit the demo vehicle, **G** use a nearby interior doorway/marker, **1–8** select a block, **left click** mine (tool hits accumulate), **right click** place (uses one inventory item), **Q** cycle tools, **I** show inventory, **E** open crafting beside a workbench, **−/=** slow/speed the world clock, **P** pause/resume the clock, and **Esc** release/capture the mouse. World edits, gameplay state, and per-world player/NPC/vehicle entity state are stored in separate files under Godot `user://saves/`; none modifies source BUVX files. Press Escape to release the pointer, then use **Main menu** to leave the world.
 
+## GPU-free visual QA and rig tooling
+
+The project now has a `SceneTree` capture runner at `tools/visual_qa.gd` and `scripts/run_visual_qa.sh`. It performs a headless import, then uses Xvfb plus Mesa software OpenGL to render nine checkpoints: player spawn, NPC feet at a region edge, vehicle wheels, a temporary runtime workbench, and exterior/interior views for the courtyard, backroom, and kiosk transitions. The runner checks ray-query ground contact, unit physics scales, camera framing, PNG dimensions/contrast/emptiness, and writes a JSON manifest. Optional debug overlays label the view; `--write-movie` requests a 90-frame, 30 FPS AVI. For example:
+
+```sh
+GODOT_BIN=/path/to/godot ./scripts/run_visual_qa.sh --resolution 1280x720 --debug-overlays
+GODOT_BIN=/path/to/godot ./scripts/run_visual_qa.sh --resolution 1024x768
+```
+
+Captures go under ignored `artifacts/visual_qa/`; the CI matrix runs both aspect ratios and uploads its PNGs. The current development environment does not yet have Godot/Xvfb/Mesa available, so these new captures and their manual image inspection are **not verified here**. The runner is implemented, not evidence of a completed render pass.
+
+The vehicle uses one pinned Kenney CC0 truck model, with source revision and SHA-256 in [`assets/attribution.json`](assets/attribution.json). Its root and wheel meshes are ground aligned; Jolt retains `CharacterBody3D` movement with per-wheel visual rotation rather than a full suspension/vehicle solver. `src/animation/humanoid_rig_audit.gd`, `tools/rig_audit.gd`, and the optional `tools/rig_rest_fixer.gd` provide read-only scale/pose checks, `BoneMap`/`SkeletonProfileHumanoid` mapping, and a non-destructive import hook that resets transient poses to their rest transforms. No humanoid model is currently bundled, so the fixer is not assigned to an asset import profile and there is no retargeted NPC animation to claim. Phantom Camera, sound, dialogue, and debug-draw addons remain deliberately absent; built-in cameras, schedules, and the QA overlay cover current needs.
+
 ## Engine and CI baseline
 
-- `project.godot` explicitly selects `gl_compatibility` for desktop/mobile/web and Jolt Physics.
+- `project.godot` explicitly selects `gl_compatibility` for desktop/mobile/web and Jolt Physics. Enhanced internal-edge removal is enabled for body contacts, ray queries, and motion queries over the voxel triangle meshes.
 - FPS cap and physics tick rate are 60. The world scene uses one orthogonal directional light and procedural voxel meshes.
 - Texture compression import is configured for ETC2/ASTC and S3TC/BPTC, while GPU-assisted import is disabled.
 - 3D MSAA is disabled; both directional and positional shadow budgets are capped at 512.
-- `.github/workflows/godot-ci.yml` runs GDScript formatting/lint, Python fixture tests, GdUnit4 v6.2.3 on Godot 4.6.3/4.7.2, and a pinned Godot + Voxel Tools compile/import/test job.
+- `.github/workflows/godot-ci.yml` runs GDScript formatting/lint, Python fixture tests, GdUnit4 v6.2.3 on Godot 4.6.3/4.7.2, a pinned Godot + Voxel Tools compile/import/test job, and (on Godot 4.7.2) software-rendered visual captures at 16:9 and 4:3.
 - `scripts/build_godot_voxel.sh` builds the custom module editor and Linux release template outside Git in `.godot-custom-build/`.
 - `tools/geodata/import_regions.py` converts local source files into compressed, checksummed `.buvx` regions plus static GTFS sidecars and attribution manifests.
 
@@ -23,13 +36,14 @@ These settings establish a conservative iGPU baseline; they are **not** a benchm
 ## Repository map
 
 - `scenes/` — first-run menu, world session, first-person player, resident NPC, demo vehicle, and courtyard/backroom/kiosk transition markers.
-- `src/core/`, `src/entities/`, `src/gameplay/`, `src/ui/` — session startup, stable entity registry, NPC schedule, vehicle controller, persistence, input, and HUD.
+- `src/core/`, `src/entities/`, `src/gameplay/`, `src/ui/`, `src/animation/` — session startup, stable entity registry, NPC schedule, vehicle controller, persistence, input, HUD, and read-only humanoid rig/profile audits.
 - `src/world/voxel/` — BUVX decoder, index validation, streamed region meshes/collision, and versioned local edit saves.
-- `scripts/` — custom engine build/module verification and playable-world smoke tests for the demo and imported-world resident navigation.
+- `scripts/` — custom engine build/module verification, playable-world smoke tests, GPU-free visual QA launcher, and rig-audit launcher.
 - `tools/geodata/` — offline CLI importer, reproducible procedural demo-world generator, and standard-library fixtures.
 - `tests/unit/` — GdUnit4 project/world/runtime tests plus M2 gameplay and M3 registry, NPC schedule/patrol, imported voxel navigation, courtyard/backroom/kiosk marker transitions, vehicle, and entity-save coverage.
 - `assets/demo_world/` — tiny generated BUVX world used for the no-download first run; contains no real Berlin geodata.
-- `assets/procedural/` — placeholder for future generated art; no licensed third-party art is bundled.
+- `assets/kenney/racing/` — one pinned Kenney low-poly vehicle model; provenance, license evidence, revision, and checksum are in `assets/attribution.json`.
+- `assets/procedural/` — placeholder for future generated art; the BUVX demo itself remains procedural.
 - `data/raw/` and `data/generated/` — ignored locations for user-supplied source datasets and processed imports. Large geodata is not committed.
 - `docs/application-roadmap.md` — full application scope, milestones, and acceptance gates.
 - `docs/phase-1-setup.md` — engine build and CI details; `docs/phase-2-geodata.md` — importer contract.
@@ -48,7 +62,7 @@ The script fetches Godot `4.7.2-stable` and a pinned MIT-licensed `Zylann/godot_
 
 ## Tests
 
-CI runs `gdformat`/`gdlint`, the Python geodata/demo fixture suite, GdUnit4 on Godot 4.6.3 and 4.7.2, and a job that compiles the pinned custom Godot + Voxel Tools editor/release template, performs a clean headless import, then runs GdUnit4 against that custom editor. GdUnit4 v6.2.3 receives `--ignoreHeadlessMode` in headless mode. Locally, run `python3 -m unittest discover -s tools/geodata/tests -v`; GDScript checks use `python3 -m pip install gdtoolkit==4.5.0` followed by `gdformat --check src tests scripts/*.gd && gdlint src tests scripts/*.gd`. To use GdUnit4 directly, install its MIT plugin under `addons/gdUnit4/` and run its `runtest.sh` with `GODOT_BIN` set to the custom editor binary. The built-in headless physics/collision cases are not a keyboard/input test.
+CI runs `gdformat`/`gdlint`, the Python geodata/demo fixture suite, GdUnit4 on Godot 4.6.3 and 4.7.2, and a job that compiles the pinned custom Godot + Voxel Tools editor/release template, performs a clean headless import, then runs GdUnit4 against that custom editor. GdUnit4 v6.2.3 receives `--ignoreHeadlessMode` in headless mode. Locally, run `python3 -m unittest discover -s tools/geodata/tests -v`; GDScript checks use `python3 -m pip install gdtoolkit==4.5.0` followed by `gdformat --check src tests scripts/*.gd` and `gdlint src tests scripts/*.gd`. Project-owned tools are checked separately with `gdformat --check tools/visual_qa.gd tools/rig_audit.gd tools/rig_rest_fixer.gd` and `gdlint` on the same files; addon directories are intentionally excluded. To use GdUnit4 directly, install its MIT plugin under `addons/gdUnit4/` and run its `runtest.sh` with `GODOT_BIN` set to the custom editor binary. The built-in headless physics/collision cases are not a keyboard/input test.
 
 ## M1 playable world slice
 

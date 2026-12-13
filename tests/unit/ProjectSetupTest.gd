@@ -15,6 +15,28 @@ func test_jolt_and_sixty_fps_budgets_are_explicit() -> void:
 	assert_str(str(_setting("physics/3d/physics_engine"))).is_equal("Jolt Physics")
 	assert_int(int(_setting("application/run/max_fps"))).is_equal(60)
 	assert_int(int(_setting("physics/common/physics_ticks_per_second"))).is_equal(60)
+	(
+		assert_bool(
+			bool(_setting("physics/jolt_physics_3d/simulation/use_enhanced_internal_edge_removal"))
+		)
+		. is_true()
+	)
+	(
+		assert_bool(
+			bool(_setting("physics/jolt_physics_3d/queries/use_enhanced_internal_edge_removal"))
+		)
+		. is_true()
+	)
+	(
+		assert_bool(
+			bool(
+				_setting(
+					"physics/jolt_physics_3d/motion_queries/use_enhanced_internal_edge_removal"
+				)
+			)
+		)
+		. is_true()
+	)
 
 
 func test_texture_import_does_not_require_a_gpu() -> void:
