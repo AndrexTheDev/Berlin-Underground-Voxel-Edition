@@ -175,3 +175,11 @@ jobs:
       - name: Publish GdUnit failure details
         if: always()
         run: python3 scripts/summarize_gdunit_failures.py reports
+      # The action installs its selected Godot binary at /home/runner/godot-linux/godot.
+      - name: Run imported-navigation seam smoke test
+        if: matrix.godot-version == '4.7.2'
+        env:
+          GODOT_BIN: /home/runner/godot-linux/godot
+        run: |
+          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE" \
+            --script res://scripts/smoke_test_imported_navigation.gd

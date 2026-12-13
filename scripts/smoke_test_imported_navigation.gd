@@ -122,7 +122,28 @@ func _run_smoke_test() -> void:
 		await _fail("The imported-world resident did not resolve its cross-region patrol route.")
 		return
 	if not crossed_region_seam:
-		await _fail("The imported-world resident did not traverse the adjacent region seam.")
+		var navigation_agent := resident.get_node("NavigationAgent3D") as NavigationAgent3D
+		var navigation_path := navigation_agent.get_current_navigation_path()
+		var movement_diagnostics := {
+			"start": str(initial_position),
+			"end": str(resident.global_position),
+			"target": str(external_target),
+			"agent_target": str(navigation_agent.target_position),
+			"path_size": navigation_path.size(),
+			"path_index": navigation_agent.get_current_navigation_path_index(),
+			"next_path_position": str(navigation_agent.get_next_path_position()),
+			"target_reachable": navigation_agent.is_target_reachable(),
+			"navigation_finished": navigation_agent.is_navigation_finished(),
+			"velocity": str(resident.velocity),
+			"on_floor": resident.is_on_floor(),
+			"slide_collisions": resident.get_slide_collision_count(),
+		}
+		await _fail(
+			(
+				"The imported-world resident did not traverse the adjacent region seam. "
+				+ "Movement diagnostics: %s" % str(movement_diagnostics)
+			)
+		)
 		return
 	if resident.global_position.distance_to(initial_position) < 0.1:
 		await _fail("The imported-world resident did not move along the voxel navigation patch.")
