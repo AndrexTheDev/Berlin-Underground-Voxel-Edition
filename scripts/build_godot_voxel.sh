@@ -14,9 +14,31 @@ TEMPLATE_LTO="${GODOT_TEMPLATE_LTO:-none}"
 ENGINE_DIR="${BUILD_ROOT}/godot"
 VOXEL_DIR="${ENGINE_DIR}/modules/voxel"
 SCONS_BIN="${SCONS_BIN:-scons}"
+BUILD_STAGE="checking build prerequisites"
 # Godot's built-in Embree compiles the SSE2 target. Keep the compiler from
 # enabling AVX namespaces whose implementation sources are not included there.
 EMBREE_ISA_GUARD="-mno-avx -mno-avx2 -mno-avx512f"
+
+report_build_failure() {
+	local exit_code=$?
+	trap - ERR
+	printf '\nCustom Godot build failed during: %s (exit code %s).\n' \
+		"${BUILD_STAGE}" "${exit_code}" >&2
+	if command -v free >/dev/null 2>&1; then
+		free -h >&2 || true
+	fi
+	if command -v df >/dev/null 2>&1 && [[ -d "${BUILD_ROOT}" ]]; then
+		df -h "${BUILD_ROOT}" >&2 || true
+	fi
+	for cgroup_file in /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max; do
+		if [[ -r "${cgroup_file}" ]]; then
+			printf '\n%s:\n' "${cgroup_file}" >&2
+			cat "${cgroup_file}" >&2 || true
+		fi
+	done
+	exit "${exit_code}"
+}
+trap report_build_failure ERR
 
 if [[ "$(uname -s)" != "Linux" ]]; then
 	echo "This script currently builds the Linux/X11 target only." >&2
@@ -38,8 +60,11 @@ if ! [[ "${JOBS}" =~ ^[1-9][0-9]*$ ]]; then
 	exit 2
 fi
 
+printf 'Build stage: %s\n' "${BUILD_STAGE}"
 mkdir -p "${BUILD_ROOT}"
 
+BUILD_STAGE="fetching pinned Godot and Voxel Tools sources"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 if [[ -d "${ENGINE_DIR}/.git" ]]; then
 	git -C "${ENGINE_DIR}" fetch --depth 1 origin "${ENGINE_REF}"
 	git -C "${ENGINE_DIR}" checkout --detach FETCH_HEAD
@@ -67,6 +92,8 @@ printf 'Build directory: %s\n' "${BUILD_ROOT}"
 printf 'Embree ISA guard: %s\n' "${EMBREE_ISA_GUARD}"
 printf 'Release-template LTO: %s\n' "${TEMPLATE_LTO}"
 
+BUILD_STAGE="compiling the custom Godot editor and release template"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 (
 	cd "${ENGINE_DIR}"
 	"${SCONS_BIN}" platform=linuxbsd target=editor precision=single dev_build=no production=no voxel_gpu=no "ccflags=${EMBREE_ISA_GUARD}" -j"${JOBS}"
@@ -75,6 +102,8 @@ printf 'Release-template LTO: %s\n' "${TEMPLATE_LTO}"
 
 EDITOR_BIN="${ENGINE_DIR}/bin/godot.linuxbsd.editor.x86_64"
 TEMPLATE_BIN="${ENGINE_DIR}/bin/godot.linuxbsd.template_release.x86_64"
+BUILD_STAGE="checking custom Godot build outputs"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 for binary in "${EDITOR_BIN}" "${TEMPLATE_BIN}"; do
 	if [[ ! -x "${binary}" ]]; then
 		echo "Expected build output not found or not executable: ${binary}" >&2
@@ -83,9 +112,19 @@ for binary in "${EDITOR_BIN}" "${TEMPLATE_BIN}"; do
 done
 
 # Verify the custom module, import assets without a display, then exercise the bundled world/save path.
+BUILD_STAGE="verifying Voxel Tools module registration"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 "${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/verify_voxel_module.gd
-"${EDITOR_BIN}" --headless --editor --path "${REPO_ROOT}" --import
+BUILD_STAGE="importing project resources and registering script classes"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
+"${EDITOR_BIN}" --headless --editor --path "${REPO_ROOT}" --import --verbose
+BUILD_STAGE="running demo-world smoke test"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 "${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/smoke_test_demo.gd
+BUILD_STAGE="running imported-navigation seam smoke test"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 "${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/smoke_test_imported_navigation.gd
 
+BUILD_STAGE="completed successfully"
+printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 printf '\nCustom editor: %s\nRelease template: %s\n' "${EDITOR_BIN}" "${TEMPLATE_BIN}"

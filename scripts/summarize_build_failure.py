@@ -8,6 +8,7 @@ from pathlib import Path
 
 MAX_TAIL_LINES = 80
 MAX_TAIL_CHARS = 12_000
+MAX_ANNOTATION_CHARS = 2_400
 
 
 def _escape_command_data(value: str) -> str:
@@ -40,7 +41,17 @@ def main(argv: list[str] | None = None) -> int:
         heading = f"Captured the final {min(line_count, MAX_TAIL_LINES)} of {line_count} build-log lines."
         print(heading)
         if detail:
-            print(f"::error title=Custom-engine build log tail::{_escape_command_data(detail)}")
+            annotation_detail = detail[-MAX_ANNOTATION_CHARS:]
+            if len(annotation_detail) < len(detail):
+                print(
+                    "The check annotation shows the final "
+                    f"{len(annotation_detail)} of {len(detail)} characters; "
+                    "the full tail is in the job summary."
+                )
+            print(
+                "::error title=Custom-engine build log tail::"
+                f"{_escape_command_data(annotation_detail)}"
+            )
             summary_lines.extend((heading, "", "```text", detail, "```"))
         else:
             summary_lines.append("The captured build log was empty.")
