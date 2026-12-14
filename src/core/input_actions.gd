@@ -31,6 +31,17 @@ static func ensure_defaults() -> void:
 	_add_key("clock_pause", KEY_P)
 
 
+static func is_mouse_recapture_click(
+	event: InputEvent, mouse_mode: int, is_vehicle_driver: bool
+) -> bool:
+	return (
+		event is InputEventMouseButton
+		and event.pressed
+		and mouse_mode != Input.MOUSE_MODE_CAPTURED
+		and is_vehicle_driver
+	)
+
+
 static func _add_key(action_name: String, key_code: Key) -> void:
 	_ensure_action(action_name)
 	for existing_event in InputMap.action_get_events(action_name):

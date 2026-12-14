@@ -1,8 +1,6 @@
 class_name InputActionsTest
 extends GdUnitTestSuite
 
-const WorldScene = preload("res://scenes/world.tscn")
-
 const KEY_BINDINGS := {
 	"move_forward": KEY_W,
 	"move_back": KEY_S,
@@ -56,29 +54,44 @@ func test_default_bindings_match_documented_controls_and_are_idempotent() -> voi
 		)
 
 
-func test_mouse_click_recaptures_cursor_while_driving() -> void:
-	WorldLaunchConfig.next_index_path = WorldLaunchConfig.DEMO_INDEX_PATH
-	var session := WorldScene.instantiate() as Node3D
-	auto_free(session)
-	add_child(session)
-	assert_bool(bool(session.get("_session_ready"))).is_true()
-
-	var player := session.get_node("Player") as PlayerController
-	var vehicle := session.get_node("Vehicle") as VehicleController
-	vehicle.global_position = player.global_position
-	var enter_result := vehicle.try_enter_driver(player)
-	assert_bool(bool(enter_result.get("ok", false))).is_true()
-
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+func test_cursor_recapture_requires_a_pressed_click_and_vehicle_driver() -> void:
 	var click_event := InputEventMouseButton.new()
 	click_event.button_index = MOUSE_BUTTON_LEFT
 	click_event.pressed = true
-	session.call("_unhandled_input", click_event)
-	assert_int(Input.get_mouse_mode()).is_equal(Input.MOUSE_MODE_CAPTURED)
 
-	var exit_result := vehicle.try_exit_driver()
-	assert_bool(bool(exit_result.get("ok", false))).is_true()
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	(
+		assert_bool(
+			InputActions.is_mouse_recapture_click(click_event, Input.MOUSE_MODE_VISIBLE, true)
+		)
+		. is_true()
+	)
+	(
+		assert_bool(
+			InputActions.is_mouse_recapture_click(click_event, Input.MOUSE_MODE_CAPTURED, true)
+		)
+		. is_false()
+	)
+	(
+		assert_bool(
+			InputActions.is_mouse_recapture_click(click_event, Input.MOUSE_MODE_VISIBLE, false)
+		)
+		. is_false()
+	)
+
+	click_event.pressed = false
+	(
+		assert_bool(
+			InputActions.is_mouse_recapture_click(click_event, Input.MOUSE_MODE_VISIBLE, true)
+		)
+		. is_false()
+	)
+	var key_event := InputEventKey.new()
+	(
+		assert_bool(
+			InputActions.is_mouse_recapture_click(key_event, Input.MOUSE_MODE_VISIBLE, true)
+		)
+		. is_false()
+	)
 
 
 func _has_physical_key(action_name: String, key_code: Key) -> bool:

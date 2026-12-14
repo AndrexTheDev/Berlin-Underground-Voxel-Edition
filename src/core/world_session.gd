@@ -369,11 +369,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			)
 		)
 		get_viewport().set_input_as_handled()
-	elif (
-		event is InputEventMouseButton
-		and event.pressed
-		and vehicle.current_driver == player
-		and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED
+	elif InputActions.is_mouse_recapture_click(
+		event, Input.get_mouse_mode(), vehicle.current_driver == player
 	):
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 		get_viewport().set_input_as_handled()
