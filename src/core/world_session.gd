@@ -369,6 +369,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			)
 		)
 		get_viewport().set_input_as_handled()
+	elif (
+		event is InputEventMouseButton
+		and event.pressed
+		and vehicle.current_driver == player
+		and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED
+	):
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("time_faster"):
 		world_clock.increase_time_scale()
 		hud.show_message("World time: " + world_clock.formatted_time_scale(), false)
