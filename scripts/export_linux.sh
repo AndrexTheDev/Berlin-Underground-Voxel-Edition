@@ -9,14 +9,63 @@ GODOT_RELEASE_TEMPLATE="${GODOT_RELEASE_TEMPLATE:-}"
 GODOT_EXPORT_TEMPLATES_DIR="${GODOT_EXPORT_TEMPLATES_DIR:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/godot/export_templates}"
 EXPORT_OUTPUT_DIR="${EXPORT_OUTPUT_DIR:-${REPO_ROOT}/build/linux-x86_64}"
 EXPORT_BINARY_PATH="${EXPORT_BINARY_PATH:-${EXPORT_OUTPUT_DIR}/Berlin Underground Voxel Edition.x86_64}"
+GODOT_IMPORT_TIMEOUT="${GODOT_IMPORT_TIMEOUT:-300}"
+GODOT_EXPORT_TIMEOUT="${GODOT_EXPORT_TIMEOUT:-600}"
+GODOT_STARTUP_TIMEOUT="${GODOT_STARTUP_TIMEOUT:-60}"
+GODOT_SMOKE_TIMEOUT="${GODOT_SMOKE_TIMEOUT:-180}"
 
 fail() {
 	printf 'Linux export failed: %s\n' "$1" >&2
 	exit 2
 }
 
+record_stage() {
+	local stage_name="$1"
+	local result="$2"
+	printf '%s: %s\n' "${stage_name}" "${result}"
+	if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+		printf -- '- **%s** — %s\n' "${stage_name}" "${result}" >> "${GITHUB_STEP_SUMMARY}"
+	fi
+}
+
+fail_stage() {
+	local stage_name="$1"
+	local exit_status="$2"
+	printf 'Linux release pipeline failed at %s (exit status %s).\n' \
+		"${stage_name}" "${exit_status}" >&2
+	if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+		printf -- '- **%s** — FAILED (exit status %s)\n' \
+			"${stage_name}" "${exit_status}" >> "${GITHUB_STEP_SUMMARY}"
+	fi
+	printf '::error title=Linux release pipeline::%s failed or timed out (exit status %s).\n' \
+		"${stage_name}" "${exit_status}"
+	exit 1
+}
+
+run_stage() {
+	local stage_name="$1"
+	local timeout_seconds="$2"
+	shift 2
+	printf '\nStarting %s (timeout: %ss).\n' "${stage_name}" "${timeout_seconds}"
+	local exit_status=0
+	if timeout --kill-after=10s "${timeout_seconds}s" "$@"; then
+		record_stage "${stage_name}" "passed"
+	else
+		exit_status=$?
+		fail_stage "${stage_name}" "${exit_status}"
+	fi
+}
+
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+	printf '### Linux x86_64 release export and clean-install smoke\n\n' \
+		>> "${GITHUB_STEP_SUMMARY}"
+fi
+
 if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
 	fail "the maintained preset currently targets Linux x86_64 only."
+fi
+if ! command -v timeout >/dev/null 2>&1; then
+	fail "the coreutils timeout command is required for bounded export/smoke stages."
 fi
 
 if [[ "${GODOT_BIN}" == */* ]]; then
@@ -37,6 +86,9 @@ if [[ ! -f "${REPO_ROOT}/export_presets.cfg" ]]; then
 	fail "maintained export preset is missing: export_presets.cfg"
 fi
 
+if [[ "${EXPORT_BINARY_PATH}" != /* ]]; then
+	EXPORT_BINARY_PATH="${REPO_ROOT}/${EXPORT_BINARY_PATH}"
+fi
 if [[ -n "${GODOT_RELEASE_TEMPLATE}" ]]; then
 	if [[ "${GODOT_RELEASE_TEMPLATE}" != /* ]]; then
 		GODOT_RELEASE_TEMPLATE="${REPO_ROOT}/${GODOT_RELEASE_TEMPLATE}"
@@ -60,13 +112,17 @@ fi
 
 mkdir -p "$(dirname "${EXPORT_BINARY_PATH}")"
 rm -f -- "${EXPORT_BINARY_PATH}" "${EXPORT_BINARY_PATH}.pck"
-
 export GODOT_SILENCE_ROOT_WARNING="${GODOT_SILENCE_ROOT_WARNING:-1}"
-printf 'Importing project resources with %s.\n' "${GODOT_BIN}"
-"${GODOT_BIN}" --headless --editor --path "${REPO_ROOT}" --import
 
-printf 'Exporting release preset "%s" to %s.\n' "${PRESET_NAME}" "${EXPORT_BINARY_PATH}"
-"${GODOT_BIN}" \
+run_stage \
+	"Clean project import" \
+	"${GODOT_IMPORT_TIMEOUT}" \
+	"${GODOT_BIN}" --headless --editor --path "${REPO_ROOT}" --import
+
+run_stage \
+	"Linux x86_64 release export" \
+	"${GODOT_EXPORT_TIMEOUT}" \
+	"${GODOT_BIN}" \
 	--headless \
 	--path "${REPO_ROOT}" \
 	--export-release "${PRESET_NAME}" "${EXPORT_BINARY_PATH}"
@@ -89,29 +145,45 @@ smoke_home="${smoke_root}/home"
 mkdir -p "${install_directory}" "${working_directory}" "${smoke_home}"
 install -m 0755 "${EXPORT_BINARY_PATH}" "${install_directory}/Berlin Underground Voxel Edition.x86_64"
 
-printf 'Starting the exported main scene from a clean directory and isolated user home.\n'
-(
-	cd "${working_directory}"
+run_stage \
+	"Clean-install main-scene startup" \
+	"${GODOT_STARTUP_TIMEOUT}" \
+	env \
 	HOME="${smoke_home}" \
 	XDG_CONFIG_HOME="${smoke_home}/.config" \
 	XDG_DATA_HOME="${smoke_home}/.local/share" \
 	XDG_CACHE_HOME="${smoke_home}/.cache" \
 	"${install_directory}/Berlin Underground Voxel Edition.x86_64" \
-		--headless \
-		--quit-after 2
-)
+	--headless \
+	--quit-after 2
 
-printf 'Running exported demo smoke from the same clean install.\n'
+smoke_log="${smoke_root}/exported-demo-smoke.log"
+printf '\nRunning exported demo smoke from the clean install (timeout: %ss).\n' \
+	"${GODOT_SMOKE_TIMEOUT}"
+set +e
 (
 	cd "${working_directory}"
-	HOME="${smoke_home}" \
-	XDG_CONFIG_HOME="${smoke_home}/.config" \
-	XDG_DATA_HOME="${smoke_home}/.local/share" \
-	XDG_CACHE_HOME="${smoke_home}/.cache" \
-	"${install_directory}/Berlin Underground Voxel Edition.x86_64" \
+	timeout --kill-after=10s "${GODOT_SMOKE_TIMEOUT}s" \
+		env \
+		HOME="${smoke_home}" \
+		XDG_CONFIG_HOME="${smoke_home}/.config" \
+		XDG_DATA_HOME="${smoke_home}/.local/share" \
+		XDG_CACHE_HOME="${smoke_home}/.cache" \
+		"${install_directory}/Berlin Underground Voxel Edition.x86_64" \
 		--headless \
+		--quit-after 1200 \
 		--script res://scripts/smoke_test_demo.gd
-)
+) > "${smoke_log}" 2>&1
+smoke_status=$?
+set -e
+cat "${smoke_log}"
+if ((smoke_status != 0)); then
+	fail_stage "Exported demo smoke" "${smoke_status}"
+fi
+if ! grep -Fq "Playable-world smoke passed:" "${smoke_log}"; then
+	fail_stage "Exported demo smoke completion marker" "1"
+fi
+record_stage "Exported demo smoke" "passed"
 
 printf 'Linux/x86_64 release export and clean-install demo smoke passed.\n'
 printf 'Binary: %s\n' "${EXPORT_BINARY_PATH}"
