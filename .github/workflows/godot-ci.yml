@@ -87,7 +87,7 @@ jobs:
 
           echo "Changed paths in this push:"
           cat "${changed_paths}"
-          if grep -Eq '^(project\.godot|export_presets\.cfg|\.gitignore|scenes/.*|src/.*|tests/.*|assets/(demo_world|kenney)/.*|tools/(geodata/create_demo_world\.py|visual_qa\.gd|rig_audit\.gd|rig_rest_fixer\.gd)|scripts/(build_godot_voxel\.sh|export_linux\.sh|run_visual_qa\.sh|run_rig_audit\.sh|verify_voxel_module\.gd|smoke_test_demo\.gd|smoke_test_imported_navigation\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
+          if grep -Eq '^(project\.godot|export_presets\.cfg|\.gitignore|scenes/.*|src/.*|tests/.*|assets/(demo_world|kenney)/.*|tools/(geodata/create_demo_world\.py|visual_qa\.gd|rig_audit\.gd|rig_rest_fixer\.gd)|scripts/(build_godot_voxel\.sh|export_linux\.sh|run_visual_qa\.sh|run_rig_audit\.sh|verify_voxel_module\.gd|smoke_test_demo\.gd|smoke_test_demo_entry\.gd|smoke_test_imported_navigation\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
             echo "should_run=true" >> "${GITHUB_OUTPUT}"
             echo "Custom-engine paths changed; enabling the build."
           else

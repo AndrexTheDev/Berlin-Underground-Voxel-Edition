@@ -120,7 +120,7 @@ printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 "${EDITOR_BIN}" --headless --editor --path "${REPO_ROOT}" --import --verbose
 BUILD_STAGE="running demo-world smoke test"
 printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
-"${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/smoke_test_demo.gd
+"${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/smoke_test_demo_entry.gd
 BUILD_STAGE="running imported-navigation seam smoke test"
 printf '\nBuild stage: %s\n' "${BUILD_STAGE}"
 "${EDITOR_BIN}" --headless --path "${REPO_ROOT}" --script res://scripts/smoke_test_imported_navigation.gd

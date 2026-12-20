@@ -1,4 +1,6 @@
-extends SceneTree
+extends Node
+
+signal finished(exit_code: int)
 
 const EntitySaveStore = preload("res://src/gameplay/world_entity_save_store.gd")
 const SpaceIds = preload("res://src/entities/world_space_ids.gd")
@@ -9,7 +11,7 @@ const DEMO_WORLD_ID := "demo-city-square-v1"
 var _world_scene: Node
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	call_deferred("_run_smoke_test")
 
 
@@ -23,9 +25,9 @@ func _run_smoke_test() -> void:
 	_world_scene = packed_scene.instantiate()
 	var world := _world_scene.get_node("VoxelWorld") as VoxelWorld
 	world.save_directory = TEST_SAVE_DIRECTORY
-	root.get_node("WorldLaunchConfig").set("next_index_path", DEMO_INDEX_PATH)
-	root.add_child(_world_scene)
-	await process_frame
+	get_tree().root.get_node("WorldLaunchConfig").set("next_index_path", DEMO_INDEX_PATH)
+	get_tree().root.add_child(_world_scene)
+	await get_tree().process_frame
 
 	if not world.world_ready:
 		var status_label := _world_scene.get_node("HUD").get("_status_label") as Label
@@ -91,7 +93,7 @@ func _run_smoke_test() -> void:
 	var initial_resident_position := resident.global_position
 	clock.set_time_seconds(clock.day_length_seconds * 7.0 / 24.0)
 	for _frame in range(60):
-		await physics_frame
+		await get_tree().physics_frame
 	if resident.current_activity != "wander" or resident.navigation_fallback:
 		_fail("The demo resident did not resolve its bounded street-patrol route.")
 		return
@@ -131,8 +133,8 @@ func _run_smoke_test() -> void:
 		return
 	var backroom_router := _world_scene.get_node("BackroomTransition") as InteriorTransitionRouter
 	var backroom_entry_marker := backroom_router.get_node("FirstInteraction") as Marker3D
-	await physics_frame
-	var space_state := root.get_world_3d().direct_space_state
+	await get_tree().physics_frame
+	var space_state := get_tree().root.get_world_3d().direct_space_state
 	var floor_query := PhysicsRayQueryParameters3D.create(
 		Vector3(6.5, 4.0, 6.5), Vector3(6.5, 2.0, 6.5), 1
 	)
@@ -173,7 +175,7 @@ func _run_smoke_test() -> void:
 	player.velocity = Vector3.ZERO
 	# Headless mode cannot capture the pointer, so test the live body against collision directly.
 	player.set_physics_process(false)
-	await physics_frame
+	await get_tree().physics_frame
 	var doorway_entry_collision := player.move_and_collide(Vector3(0.0, 0.0, 2.5))
 	if (
 		doorway_entry_collision != null
@@ -236,7 +238,7 @@ func _run_smoke_test() -> void:
 	player.global_position = Vector3(24.5, 3.0, 13.25)
 	player.velocity = Vector3.ZERO
 	player.set_physics_process(false)
-	await physics_frame
+	await get_tree().physics_frame
 	var kiosk_entry_collision := player.move_and_collide(Vector3(0.0, 0.0, -3.0))
 	if (
 		kiosk_entry_collision != null
@@ -352,7 +354,7 @@ func _run_smoke_test() -> void:
 	var verifier := VoxelWorld.new()
 	verifier.index_path = "res://assets/demo_world/region_index.json"
 	verifier.save_directory = TEST_SAVE_DIRECTORY
-	root.add_child(verifier)
+	get_tree().root.add_child(verifier)
 	var reload_result := verifier.load_world()
 	if not bool(reload_result.get("ok", false)):
 		_fail("The demo world could not reload: %s" % reload_result.get("error", "unknown error"))
@@ -401,7 +403,8 @@ func _finish(exit_code: int) -> void:
 		_world_scene.set("_entity_save_enabled", false)
 		_world_scene.queue_free()
 	_remove_test_save()
-	quit(exit_code)
+	finished.emit(exit_code)
+	queue_free()
 
 
 func _remove_test_save() -> void:

@@ -169,7 +169,7 @@ run_stage \
 	--quit-after 2
 
 smoke_log="${smoke_root}/exported-demo-smoke.log"
-printf '\nRunning exported demo smoke from the clean install (timeout: %ss).\n' \
+printf '\nRunning exported demo smoke from the clean install with --buvx-export-smoke (timeout: %ss).\n' \
 	"${GODOT_SMOKE_TIMEOUT}"
 set +e
 (
@@ -182,7 +182,7 @@ set +e
 		XDG_CACHE_HOME="${smoke_home}/.cache" \
 		"${install_directory}/Berlin Underground Voxel Edition.x86_64" \
 		--headless \
-		--script res://scripts/smoke_test_demo.gd
+		-- --buvx-export-smoke
 ) > "${smoke_log}" 2>&1
 smoke_status=$?
 set -e

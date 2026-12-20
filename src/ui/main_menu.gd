@@ -1,5 +1,8 @@
 extends Control
 
+const DEMO_SMOKE_RUNNER = preload("res://scripts/smoke_test_demo.gd")
+const EXPORT_SMOKE_ARGUMENT := "--buvx-export-smoke"
+
 var _file_dialog: FileDialog
 
 @onready var start_button: Button = get_node(
@@ -17,6 +20,9 @@ var _file_dialog: FileDialog
 
 
 func _ready() -> void:
+	if EXPORT_SMOKE_ARGUMENT in OS.get_cmdline_user_args():
+		_run_export_smoke()
+		return
 	InputActions.ensure_defaults()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	start_button.pressed.connect(_start_demo_world)
@@ -30,6 +36,24 @@ func _ready() -> void:
 	_file_dialog.current_dir = ProjectSettings.globalize_path("res://data/generated")
 	_file_dialog.file_selected.connect(_launch_world)
 	add_child(_file_dialog)
+
+
+func _run_export_smoke() -> void:
+	var smoke_runner = DEMO_SMOKE_RUNNER.new()
+	if smoke_runner == null:
+		push_error("Could not instantiate the exported demo smoke runner.")
+		get_tree().quit(1)
+		return
+	var connect_error: Error = smoke_runner.connect("finished", _on_export_smoke_finished)
+	if connect_error != OK:
+		push_error("Could not connect the exported demo smoke completion signal.")
+		get_tree().quit(1)
+		return
+	get_tree().root.add_child(smoke_runner)
+
+
+func _on_export_smoke_finished(exit_code: int) -> void:
+	get_tree().quit(exit_code)
 
 
 func _start_demo_world() -> void:
