@@ -29,13 +29,15 @@ JOBS=2 ./scripts/build_godot_voxel.sh
 1. GDScript syntax/style checks with `gdformat` and `gdlint`.
 2. Standard-library Python geodata and procedural-demo fixture tests (no GDAL or data downloads).
 3. GdUnit4 v6.2.3 on Godot 4.6.3 and 4.7.2.
-4. A pinned custom-engine editor/release-template build, clean headless project import, playable-world smoke test, and GdUnit4 run with the custom module enabled.
+4. Official matching Linux x86_64 release templates, the maintained embedded-PCK preset, and normal main-scene plus exported-demo smoke launches from a clean install directory with isolated `user://` storage on both engine versions.
+5. A pinned custom-engine editor/release-template build, clean headless project import, playable-world smoke test, GdUnit4 run with the custom module enabled, and release-export smoke using its module-enabled template.
 
-The engine job builds outside Git, removes `.godot`, performs a clean import, and runs tests with GdUnit4's `--ignoreHeadlessMode`; no GPU or X server is required.
+The engine job builds outside Git, removes `.godot`, performs a clean import, and runs tests with GdUnit4's `--ignoreHeadlessMode`; no GPU or X server is required. The export smoke confirms packaged resources and world startup without relying on the source checkout, but does not replace desktop input/UX testing.
 
 ## Runtime test coverage
 
 - `ProjectSetupTest.gd` checks renderer selection, Jolt, FPS/physics rate, GPU-independent texture import, shadow budgets, main-menu/world/player scene resources, and the world light.
+- `InputActionsTest.gd` checks documented physical-key/mouse bindings, idempotent registration, and the driver's cursor-recapture decision predicate; it does not emulate real display-server cursor capture.
 - `VoxelRegionDataTest.gd` checks BUVX header/payload decoding, CRC-32, material bounds, and byte addressing.
 - `VoxelWorldDataTest.gd` checks the bundled index/region, world-origin coordinate mapping, unsafe paths, bounds, and duplicate coordinates.
 - `VoxelRegionTest.gd` checks mesh/collision creation, safe spawn search, edit application, vertical growth limits, and horizontal bounds.

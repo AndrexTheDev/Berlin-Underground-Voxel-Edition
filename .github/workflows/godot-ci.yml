@@ -30,6 +30,7 @@ jobs:
           gdformat --check tools/visual_qa.gd tools/rig_audit.gd tools/rig_rest_fixer.gd
           gdlint src tests scripts/*.gd
           gdlint tools/visual_qa.gd tools/rig_audit.gd tools/rig_rest_fixer.gd
+          bash -n scripts/build_godot_voxel.sh scripts/export_linux.sh scripts/run_rig_audit.sh scripts/run_visual_qa.sh
 
   python-geodata:
     name: Offline geodata importer tests · headless
@@ -86,7 +87,7 @@ jobs:
 
           echo "Changed paths in this push:"
           cat "${changed_paths}"
-          if grep -Eq '^(project\.godot|scenes/.*|src/.*|tests/.*|assets/(demo_world|kenney)/.*|tools/(geodata/create_demo_world\.py|visual_qa\.gd|rig_audit\.gd|rig_rest_fixer\.gd)|scripts/(build_godot_voxel\.sh|run_visual_qa\.sh|run_rig_audit\.sh|verify_voxel_module\.gd|smoke_test_demo\.gd|smoke_test_imported_navigation\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
+          if grep -Eq '^(project\.godot|export_presets\.cfg|\.gitignore|scenes/.*|src/.*|tests/.*|assets/(demo_world|kenney)/.*|tools/(geodata/create_demo_world\.py|visual_qa\.gd|rig_audit\.gd|rig_rest_fixer\.gd)|scripts/(build_godot_voxel\.sh|export_linux\.sh|run_visual_qa\.sh|run_rig_audit\.sh|verify_voxel_module\.gd|smoke_test_demo\.gd|smoke_test_imported_navigation\.gd|summarize_build_failure\.py)|\.github/workflows/godot-ci\.yml)$' "${changed_paths}"; then
             echo "should_run=true" >> "${GITHUB_OUTPUT}"
             echo "Custom-engine paths changed; enabling the build."
           else
@@ -144,6 +145,12 @@ jobs:
       - name: Publish custom-engine GdUnit failure details
         if: always()
         run: python3 scripts/summarize_gdunit_failures.py reports
+      - name: Export and clean-install smoke Linux x86_64 release
+        env:
+          GODOT_BIN: ${{ github.workspace }}/.godot-custom-build/godot/bin/godot.linuxbsd.editor.x86_64
+          GODOT_RELEASE_TEMPLATE: ${{ github.workspace }}/.godot-custom-build/godot/bin/godot.linuxbsd.template_release.x86_64
+          EXPORT_OUTPUT_DIR: ${{ runner.temp }}/linux-release
+        run: ./scripts/export_linux.sh
 
   gdunit:
     name: GdUnit4 · Godot ${{ matrix.godot-version }} · headless
@@ -177,6 +184,26 @@ jobs:
       - name: Publish GdUnit failure details
         if: always()
         run: python3 scripts/summarize_gdunit_failures.py reports
+      - name: Download matching Linux release export template
+        env:
+          GODOT_VERSION: ${{ matrix.godot-version }}
+        run: |
+          archive="$RUNNER_TEMP/godot-export-templates.tpz"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
+            --output "$archive"
+          unzip -p "$archive" templates/linux_release.x86_64 \
+            > "$RUNNER_TEMP/linux_release.x86_64"
+          test -s "$RUNNER_TEMP/linux_release.x86_64"
+      # Use the official matching templates in both supported CI engine versions, then run
+      # the exported binary outside the checkout with an isolated user-data directory.
+      - name: Export and clean-install smoke Linux x86_64 release
+        env:
+          GODOT_BIN: /home/runner/godot-linux/godot
+          GODOT_RELEASE_TEMPLATE: ${{ runner.temp }}/linux_release.x86_64
+          GODOT_EXPORT_TEMPLATE_VERSION: ${{ matrix.godot-version }}.stable
+          EXPORT_OUTPUT_DIR: ${{ runner.temp }}/linux-release
+        run: ./scripts/export_linux.sh
       # The action installs its selected Godot binary at /home/runner/godot-linux/godot.
       - name: Run imported-navigation seam smoke test
         if: matrix.godot-version == '4.7.2'
