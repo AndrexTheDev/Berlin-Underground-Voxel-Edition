@@ -12,11 +12,13 @@ var _world_scene: Node
 
 
 func _ready() -> void:
+	print("Exported demo smoke runner started.")
 	call_deferred("_run_smoke_test")
 
 
 # gdlint: disable=max-returns
 func _run_smoke_test() -> void:
+	print("Loading the demo world for exported smoke checks.")
 	_remove_test_save()
 	var packed_scene := load("res://scenes/world.tscn") as PackedScene
 	if packed_scene == null:
@@ -28,6 +30,7 @@ func _run_smoke_test() -> void:
 	get_tree().root.get_node("WorldLaunchConfig").set("next_index_path", DEMO_INDEX_PATH)
 	get_tree().root.add_child(_world_scene)
 	await get_tree().process_frame
+	print("Demo world scene initialized; checking exported resources and runtime state.")
 
 	if not world.world_ready:
 		var status_label := _world_scene.get_node("HUD").get("_status_label") as Label

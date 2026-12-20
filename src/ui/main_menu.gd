@@ -39,6 +39,7 @@ func _ready() -> void:
 
 
 func _run_export_smoke() -> void:
+	print("Exported demo smoke mode selected.")
 	var smoke_runner = DEMO_SMOKE_RUNNER.new()
 	if smoke_runner == null:
 		push_error("Could not instantiate the exported demo smoke runner.")
@@ -49,7 +50,7 @@ func _run_export_smoke() -> void:
 		push_error("Could not connect the exported demo smoke completion signal.")
 		get_tree().quit(1)
 		return
-	get_tree().root.add_child(smoke_runner)
+	get_tree().root.call_deferred("add_child", smoke_runner)
 
 
 func _on_export_smoke_finished(exit_code: int) -> void:

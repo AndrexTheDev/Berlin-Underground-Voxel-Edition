@@ -18,7 +18,7 @@ func _run_smoke_test() -> void:
 		push_error("Could not connect the demo smoke completion signal.")
 		quit(1)
 		return
-	root.add_child(smoke_runner)
+	root.call_deferred("add_child", smoke_runner)
 
 
 func _on_smoke_finished(exit_code: int) -> void:
