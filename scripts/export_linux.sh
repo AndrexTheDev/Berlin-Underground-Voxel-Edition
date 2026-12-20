@@ -56,6 +56,17 @@ run_stage() {
 	fi
 }
 
+report_smoke_diagnostics() {
+	local log_path="$1"
+	local details
+	details="$(tail -n 40 "${log_path}" | tr '\r\n' ' ' | cut -c 1-2500)"
+	details="${details//%/%25}"
+	if [[ -z "${details}" ]]; then
+		details="(no smoke output was captured)"
+	fi
+	printf '::error title=Exported demo smoke diagnostics::%s\n' "${details}"
+}
+
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 	printf '### Linux x86_64 release export and clean-install smoke\n\n' \
 		>> "${GITHUB_STEP_SUMMARY}"
@@ -171,16 +182,17 @@ set +e
 		XDG_CACHE_HOME="${smoke_home}/.cache" \
 		"${install_directory}/Berlin Underground Voxel Edition.x86_64" \
 		--headless \
-		--quit-after 1200 \
 		--script res://scripts/smoke_test_demo.gd
 ) > "${smoke_log}" 2>&1
 smoke_status=$?
 set -e
 cat "${smoke_log}"
 if ((smoke_status != 0)); then
+	report_smoke_diagnostics "${smoke_log}"
 	fail_stage "Exported demo smoke" "${smoke_status}"
 fi
 if ! grep -Fq "Playable-world smoke passed:" "${smoke_log}"; then
+	report_smoke_diagnostics "${smoke_log}"
 	fail_stage "Exported demo smoke completion marker" "1"
 fi
 record_stage "Exported demo smoke" "passed"
